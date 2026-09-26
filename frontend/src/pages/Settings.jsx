@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { Save, Bell, Shield, Mail, Loader2 } from "lucide-react";
 import { getMyProfile, updateMyProfile } from "../services/userService";
 
@@ -10,6 +11,7 @@ const defaultSettings = {
 };
 
 export default function Settings() {
+  const navigate = useNavigate();
   const [tab, setTab] = useState("Account");
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -24,7 +26,8 @@ export default function Settings() {
       setLoading(false);
     }).catch(err => {
       console.error(err);
-      setLoading(false);
+      localStorage.removeItem("authToken");
+      navigate("/login");
     });
   }, []);
 

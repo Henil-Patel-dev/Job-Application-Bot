@@ -134,15 +134,10 @@ export default function App() {
 
         <Route element={<ProtectedRoute />}>
           <Route
-            path="/*"
+            path="*"
             element={<AppLayout />}
           />
         </Route>
-
-        <Route
-          path="*"
-          element={<Navigate to="/dashboard" replace />}
-        />
 
       </Routes>
 

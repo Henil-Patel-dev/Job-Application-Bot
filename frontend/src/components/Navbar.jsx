@@ -1,6 +1,8 @@
 import { Bell, Search, Menu } from "lucide-react";
 
 export default function Navbar({ onMenuClick }) {
+  const name = localStorage.getItem("userName") || "User";
+  const initial = name.charAt(0).toUpperCase();
   return (
     <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-4 md:px-8 sticky top-0 z-30">
 
@@ -31,12 +33,12 @@ export default function Navbar({ onMenuClick }) {
 
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 bg-blue-100 text-blue-700 rounded-full flex items-center justify-center font-semibold text-sm">
-            J
+            {initial}
           </div>
 
           <div className="hidden md:block">
             <p className="text-sm font-semibold">
-              Jenil
+              {name}
             </p>
             <p className="text-xs text-slate-500">
               Job Seeker

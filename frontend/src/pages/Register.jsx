@@ -1,6 +1,6 @@
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { User, Mail, Lock } from "lucide-react";
-import { getUserProfile, saveUserProfile } from "../utils/userProfile";
 
 export default function Register() {
   const navigate = useNavigate();
