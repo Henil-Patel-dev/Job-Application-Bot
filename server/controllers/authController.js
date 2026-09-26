@@ -38,12 +38,13 @@ exports.login = async (req, res) => {
 };
 
 exports.oauthCallback = (req, res) => {
+  const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, "");
   if (!req.user) {
-    return res.redirect(`${process.env.FRONTEND_URL}/login?error=oauth_failed`);
+    return res.redirect(`${frontendUrl}/login?error=oauth_failed`);
   }
   const payload = { userId: req.user._id };
   const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '1d' });
-  res.redirect(`${process.env.FRONTEND_URL}/oauth/callback?token=${token}`);
+  res.redirect(`${frontendUrl}/oauth/callback?token=${token}`);
 };
 
 exports.getMe = async (req, res) => {

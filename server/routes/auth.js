@@ -9,7 +9,7 @@ router.post('/login',    authController.login);
 router.get('/me',        auth, authController.getMe);
 router.patch('/me',      auth, authController.updateMe);
 
-const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, "");
 
 router.get('/google', passport.authenticate('google', { scope: ['profile', 'email'] }));
 router.get('/google/callback', passport.authenticate('google', { session: false, failureRedirect: `${frontendUrl}/login?error=oauth_failed` }), authController.oauthCallback);

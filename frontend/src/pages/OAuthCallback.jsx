@@ -11,7 +11,19 @@ function OAuthCallback() {
 
     if (token) {
       localStorage.setItem('authToken', token);
-      navigate('/dashboard', { replace: true });
+      
+      import('../services/userService').then(({ getMyProfile }) => {
+        getMyProfile()
+          .then(user => {
+            if (user.email) localStorage.setItem('userEmail', user.email);
+            if (user.name) localStorage.setItem('userName', user.name);
+            navigate('/dashboard', { replace: true });
+          })
+          .catch(err => {
+            console.error('Failed to fetch profile during OAuth', err);
+            navigate('/dashboard', { replace: true });
+          });
+      });
     } else {
       navigate('/login?error=oauth_failed', { replace: true });
     }
