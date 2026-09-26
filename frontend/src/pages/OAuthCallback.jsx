@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { getMyProfile } from '../services/userService';
 
 function OAuthCallback() {
   const navigate = useNavigate();
@@ -12,18 +13,16 @@ function OAuthCallback() {
     if (token) {
       localStorage.setItem('authToken', token);
       
-      import('../services/userService').then(({ getMyProfile }) => {
-        getMyProfile()
-          .then(user => {
-            if (user.email) localStorage.setItem('userEmail', user.email);
-            if (user.name) localStorage.setItem('userName', user.name);
-            navigate('/dashboard', { replace: true });
-          })
-          .catch(err => {
-            console.error('Failed to fetch profile during OAuth', err);
-            navigate('/dashboard', { replace: true });
-          });
-      });
+      getMyProfile()
+        .then(user => {
+          if (user.email) localStorage.setItem('userEmail', user.email);
+          if (user.name) localStorage.setItem('userName', user.name);
+          navigate('/dashboard', { replace: true });
+        })
+        .catch(err => {
+          console.error('Failed to fetch profile during OAuth', err);
+          navigate('/dashboard', { replace: true });
+        });
     } else {
       navigate('/login?error=oauth_failed', { replace: true });
     }
