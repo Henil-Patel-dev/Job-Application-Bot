@@ -1,0 +1,177 @@
+import { NavLink, useNavigate } from "react-router-dom";
+import {
+  LayoutDashboard,
+  BriefcaseBusiness,
+  FileText,
+  SlidersHorizontal,
+  Send,
+  Bot,
+  User,
+  Settings,
+  LogOut,
+  X,
+} from "lucide-react";
+
+const menuItems = [
+  {
+    name: "Dashboard",
+    path: "/dashboard",
+    icon: LayoutDashboard,
+  },
+  {
+    name: "Find Jobs",
+    path: "/jobs",
+    icon: BriefcaseBusiness,
+  },
+  {
+    name: "Applications",
+    path: "/applications",
+    icon: Send,
+  },
+  {
+    name: "Resume",
+    path: "/resume",
+    icon: FileText,
+  },
+  {
+    name: "Preferences",
+    path: "/preferences",
+    icon: SlidersHorizontal,
+  },
+  {
+    name: "Auto Apply",
+    path: "/auto-apply",
+    icon: Bot,
+  },
+];
+
+export default function Sidebar({ open, onClose }) {
+  const navigate = useNavigate();
+
+  const handleLogout = () => {
+    localStorage.removeItem("isLoggedIn");
+    localStorage.removeItem("authToken");
+    localStorage.removeItem("userEmail");
+    localStorage.removeItem("userName");
+    localStorage.removeItem("userProfile");
+    navigate("/login");
+  };
+
+  return (
+    <>
+      {open && (
+        <div
+          onClick={onClose}
+          className="fixed inset-0 bg-black/40 z-40 lg:hidden"
+        />
+      )}
+
+      <aside
+        className={`
+          fixed left-0 top-0 h-screen w-64 bg-[#10284b] text-white
+          z-50 flex flex-col transition-transform duration-300
+          ${open ? "translate-x-0" : "-translate-x-full"}
+          lg:translate-x-0
+        `}
+      >
+
+        <div className="h-16 px-5 flex items-center justify-between border-b border-white/10">
+          <div>
+            <h1 className="text-base font-bold text-white">
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-[10px] mr-1">A</span>
+              AutoApply<span className="text-blue-300">AI</span>
+            </h1>
+
+            <p className="text-[9px] tracking-wide text-blue-200/70 ml-6 -mt-0.5">
+              YOUR AI JOB AGENT
+            </p>
+          </div>
+
+          <button
+            onClick={onClose}
+            className="lg:hidden p-2"
+          >
+            <X size={20} className="text-blue-100" />
+          </button>
+        </div>
+
+        <nav className="flex-1 p-3 space-y-1">
+
+          <p className="text-[10px] uppercase text-blue-200/60 font-semibold px-3 mb-3">
+            Main Menu
+          </p>
+
+          {menuItems.map((item) => {
+            const Icon = item.icon;
+
+            return (
+              <NavLink
+                key={item.path}
+                to={item.path}
+                onClick={onClose}
+                className={({ isActive }) =>
+                  `flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium transition ${
+                    isActive
+                      ? "bg-blue-500 text-white shadow-lg shadow-blue-950/20"
+                        : "text-blue-100/75 hover:bg-white/10 hover:text-white"
+                  }`
+                }
+              >
+                <Icon size={19} />
+                {item.name}
+              </NavLink>
+            );
+          })}
+
+          <p className="text-[10px] uppercase text-blue-200/60 font-semibold px-3 pt-7 mb-3">
+            Account
+          </p>
+
+          <NavLink
+            to="/profile"
+            onClick={onClose}
+            className={({ isActive }) =>
+              `flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium ${
+                isActive
+                  ? "bg-blue-500 text-white"
+                  : "text-blue-100/75 hover:bg-white/10 hover:text-white"
+              }`
+            }
+          >
+            <User size={19} />
+            Profile
+          </NavLink>
+
+          <NavLink
+            to="/settings"
+            onClick={onClose}
+            className={({ isActive }) =>
+              `flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium ${
+                isActive
+                  ? "bg-blue-500 text-white"
+                  : "text-blue-100/75 hover:bg-white/10 hover:text-white"
+              }`
+            }
+          >
+            <Settings size={19} />
+            Settings
+          </NavLink>
+
+        </nav>
+
+        <div className="p-3 border-t border-white/10">
+
+          <button
+            onClick={handleLogout}
+            className="w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm text-blue-100/75 hover:bg-white/10 hover:text-white"
+          >
+            <LogOut size={19} />
+            Logout
+          </button>
+
+        </div>
+
+      </aside>
+    </>
+  );
+}

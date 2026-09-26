@@ -1,0 +1,317 @@
+import { useState, useEffect } from "react";
+import { Save, Play, Loader2, Link as LinkIcon, CheckCircle2, ClipboardCopy } from "lucide-react";
+import { getMyProfile, updateMyProfile } from "../services/userService";
+import { getAutoApplyQueue, applyToJob } from "../services/applicationService";
+import { Link } from "react-router-dom";
+
+export default function AutoApply() {
+  const [active, setActive] = useState(false);
+  const [maxPerDay, setMaxPerDay] = useState(20);
+  const [minMatchScore, setMinMatchScore] = useState(75);
+  const [salaryPreference, setSalaryPreference] = useState(true);
+  const [locationPreference, setLocationPreference] = useState(true);
+  const [generateCoverLetters, setGenerateCoverLetters] = useState(true);
+  const [notifications, setNotifications] = useState(true);
+
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  
+  const [queueLoading, setQueueLoading] = useState(false);
+  const [queue, setQueue] = useState([]);
+  
+  const [selectedJob, setSelectedJob] = useState(null);
+  const [applying, setApplying] = useState(false);
+  
+  const [userData, setUserData] = useState(null);
+
+  useEffect(() => {
+    getMyProfile()
+      .then((data) => {
+        setUserData(data);
+        if (data.autoApply) {
+          setActive(data.autoApply.active ?? false);
+          setMaxPerDay(data.autoApply.maxPerDay ?? 20);
+          setMinMatchScore(data.autoApply.minMatchScore ?? 75);
+          setSalaryPreference(data.autoApply.salaryPreference ?? true);
+          setLocationPreference(data.autoApply.locationPreference ?? true);
+          setGenerateCoverLetters(data.autoApply.generateCoverLetters ?? true);
+          setNotifications(data.autoApply.notifications ?? true);
+        }
+      })
+      .catch((err) => console.error(err))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const handleSave = async () => {
+    try {
+      setSaving(true);
+      await updateMyProfile({
+        autoApply: {
+          active,
+          maxPerDay,
+          minMatchScore,
+          salaryPreference,
+          locationPreference,
+          generateCoverLetters,
+          notifications,
+        },
+      });
+      alert("Automation settings saved successfully!");
+    } catch (err) {
+      alert("Failed to save: " + err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleLoadQueue = async () => {
+    if (!active) {
+      return alert("Please activate the autonomous agent and save before finding jobs.");
+    }
+    try {
+      setQueueLoading(true);
+      const res = await getAutoApplyQueue();
+      setQueue(res);
+    } catch (err) {
+      alert("Failed to load queue: " + err.message);
+    } finally {
+      setQueueLoading(false);
+    }
+  };
+  
+  const handleCopy = (text) => {
+    if (!text) return;
+    navigator.clipboard.writeText(text);
+  };
+  
+  const handleMarkAsApplied = async () => {
+    try {
+      setApplying(true);
+      await applyToJob(selectedJob._id);
+      alert("Marked as applied!");
+      setQueue(queue.filter(j => j._id !== selectedJob._id));
+      setSelectedJob(null);
+    } catch (err) {
+      alert("Failed to record application: " + err.message);
+    } finally {
+      setApplying(false);
+    }
+  };
+
+  if (loading) {
+    return <div className="p-8 text-center text-slate-500">Loading settings...</div>;
+  }
+
+  return (
+    <div className="max-w-5xl mx-auto pb-10">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold">Auto Apply Agent</h1>
+          <p className="text-slate-500 mt-2">
+            Configure preferences and review candidate jobs before applying.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3 shrink-0">
+          <span className="font-medium text-sm">Autonomous Job Agent</span>
+          <label className="relative inline-flex cursor-pointer">
+            <input
+              type="checkbox"
+              checked={active}
+              onChange={() => setActive(!active)}
+              className="peer sr-only"
+            />
+            <div className="w-12 h-7 bg-slate-300 rounded-full peer-checked:bg-blue-600 transition" />
+            <div className="absolute left-1 top-1 w-5 h-5 bg-white rounded-full transition peer-checked:translate-x-5" />
+          </label>
+          <span className={`text-sm font-semibold ${active ? "text-green-600" : "text-slate-400"}`}>
+            {active ? "Active" : "Paused"}
+          </span>
+        </div>
+      </div>
+
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 md:p-7 mt-7 mb-8">
+        <div className="grid md:grid-cols-2 gap-6">
+          <div>
+            <label className="text-sm font-semibold text-slate-700">Maximum applications/day</label>
+            <input
+              type="number"
+              value={maxPerDay}
+              onChange={(e) => setMaxPerDay(Number(e.target.value))}
+              className="w-full border border-slate-200 rounded-xl px-4 py-3 mt-2 outline-none focus:border-blue-400"
+            />
+          </div>
+          <div>
+            <label className="text-sm font-semibold text-slate-700">Minimum AI Match Score</label>
+            <input
+              type="number"
+              value={minMatchScore}
+              onChange={(e) => setMinMatchScore(Number(e.target.value))}
+              min="50"
+              max="100"
+              className="w-full border border-slate-200 rounded-xl px-4 py-3 mt-2 outline-none focus:border-blue-400"
+            />
+          </div>
+        </div>
+
+        <div className="mt-7">
+          <h3 className="text-sm font-semibold text-slate-700 mb-3">Application Preferences</h3>
+          <div className="space-y-3">
+            <label className="flex items-center gap-3 text-sm text-slate-600">
+              <input type="checkbox" checked={salaryPreference} onChange={(e) => setSalaryPreference(e.target.checked)} className="w-4 h-4 accent-blue-600" />
+              Salary preference
+            </label>
+            <label className="flex items-center gap-3 text-sm text-slate-600">
+              <input type="checkbox" checked={locationPreference} onChange={(e) => setLocationPreference(e.target.checked)} className="w-4 h-4 accent-blue-600" />
+              Location preference
+            </label>
+            <label className="flex items-center gap-3 text-sm text-slate-600">
+              <input type="checkbox" checked={generateCoverLetters} onChange={(e) => setGenerateCoverLetters(e.target.checked)} className="w-4 h-4 accent-blue-600" />
+              Generate cover letters
+            </label>
+            <label className="flex items-center gap-3 text-sm text-slate-600">
+              <input type="checkbox" checked={notifications} onChange={(e) => setNotifications(e.target.checked)} className="w-4 h-4 accent-blue-600" />
+              Application notifications
+            </label>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row justify-between items-center mt-8 pt-6 border-t border-slate-100 gap-4">
+          <button
+            onClick={handleLoadQueue}
+            disabled={queueLoading || !active}
+            className="w-full sm:w-auto bg-green-100 text-green-700 px-6 py-3 rounded-xl flex items-center justify-center gap-2 font-medium hover:bg-green-200 transition disabled:opacity-50"
+          >
+            {queueLoading ? <Loader2 className="animate-spin" size={18} /> : <Play size={18} />}
+            Find Jobs for Me
+          </button>
+
+          <button
+            onClick={handleSave}
+            disabled={saving}
+            className="w-full sm:w-auto bg-blue-600 text-white px-6 py-3 rounded-xl flex items-center justify-center gap-2 font-medium hover:bg-blue-700 transition disabled:opacity-70"
+          >
+            {saving ? <Loader2 className="animate-spin" size={18} /> : <Save size={18} />}
+            Save Automation Settings
+          </button>
+        </div>
+      </div>
+      
+      {/* CANDIDATE QUEUE */}
+      {queue.length > 0 && (
+        <div className="mt-8">
+          <h2 className="text-2xl font-bold mb-4">Candidate Queue</h2>
+          <div className="space-y-4">
+            {queue.map(job => (
+              <div key={job._id} className="bg-white border rounded-2xl p-5 flex justify-between items-center">
+                <div>
+                  <h3 className="font-bold text-lg">{job.title}</h3>
+                  <p className="text-slate-500 text-sm mt-1">{job.company} • {job.location}</p>
+                  <span className="inline-block mt-3 px-3 py-1 bg-green-50 text-green-700 rounded-full text-xs font-semibold">
+                    Match: {job.matchScore}%
+                  </span>
+                </div>
+                <button 
+                  onClick={() => setSelectedJob(job)}
+                  className="px-5 py-2.5 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-xl font-medium transition"
+                >
+                  Review & Apply
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      
+      {/* PRE-FILL MODAL */}
+      {selectedJob && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto flex flex-col shadow-2xl">
+            <div className="p-6 border-b flex justify-between items-center sticky top-0 bg-white">
+              <div>
+                <h3 className="text-xl font-bold">Apply to {selectedJob.company}</h3>
+                <p className="text-sm text-slate-500">{selectedJob.title}</p>
+              </div>
+              <button onClick={() => setSelectedJob(null)} className="text-slate-400 hover:text-slate-700">Close</button>
+            </div>
+            
+            <div className="p-6 space-y-5">
+              <div className="bg-amber-50 border border-amber-100 text-amber-800 p-4 rounded-xl text-sm leading-relaxed">
+                <strong>Consent-Gated Auto-Fill:</strong> FresherRadar never submits forms automatically. 
+                Use the quick-copy buttons below to paste your profile data into the employer's application form.
+              </div>
+              
+              <div className="flex gap-4 items-center">
+                <a href={selectedJob.sourceUrl || '#'} target="_blank" rel="noreferrer" 
+                   className="bg-slate-900 text-white px-5 py-3 rounded-xl font-medium inline-flex items-center gap-2 hover:bg-slate-800">
+                   Open Application Form ↗
+                </a>
+                <span className="text-sm text-slate-500">Opens in new tab</span>
+              </div>
+              
+              <hr />
+              
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-500 uppercase">Full Name</label>
+                  <div className="flex gap-2">
+                    <input readOnly value={userData?.name || ''} className="w-full border rounded-lg px-3 py-2 bg-slate-50 text-sm" />
+                    <button onClick={() => handleCopy(userData?.name)} className="p-2 border rounded-lg hover:bg-slate-100"><ClipboardCopy size={16}/></button>
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-500 uppercase">Email</label>
+                  <div className="flex gap-2">
+                    <input readOnly value={userData?.email || ''} className="w-full border rounded-lg px-3 py-2 bg-slate-50 text-sm" />
+                    <button onClick={() => handleCopy(userData?.email)} className="p-2 border rounded-lg hover:bg-slate-100"><ClipboardCopy size={16}/></button>
+                  </div>
+                </div>
+                <div className="space-y-1 md:col-span-2">
+                  <label className="text-xs font-bold text-slate-500 uppercase">Phone</label>
+                  <div className="flex gap-2">
+                    <input readOnly value={userData?.phone || ''} className="w-full border rounded-lg px-3 py-2 bg-slate-50 text-sm" />
+                    <button onClick={() => handleCopy(userData?.phone)} className="p-2 border rounded-lg hover:bg-slate-100"><ClipboardCopy size={16}/></button>
+                  </div>
+                </div>
+                <div className="space-y-1 md:col-span-2">
+                  <label className="text-xs font-bold text-slate-500 uppercase">LinkedIn / Portfolio</label>
+                  <div className="flex gap-2">
+                    <input readOnly value="https://linkedin.com/in/example" className="w-full border rounded-lg px-3 py-2 bg-slate-50 text-sm" />
+                    <button onClick={() => handleCopy("https://linkedin.com/in/example")} className="p-2 border rounded-lg hover:bg-slate-100"><ClipboardCopy size={16}/></button>
+                  </div>
+                </div>
+              </div>
+              
+              <div className="flex justify-between items-center bg-slate-50 p-4 rounded-xl mt-4">
+                <div>
+                  <h4 className="font-semibold text-sm">Cover Letter Generator</h4>
+                  <p className="text-xs text-slate-500">Go to the AI Cover Letter tool to draft a letter for this specific job.</p>
+                </div>
+                <Link to="/cover-letter" className="text-blue-600 font-medium text-sm flex items-center gap-1 hover:underline">
+                  <LinkIcon size={14}/> Open Generator
+                </Link>
+              </div>
+            </div>
+            
+            <div className="p-6 border-t bg-slate-50 mt-auto flex justify-end gap-3 sticky bottom-0">
+              <button 
+                onClick={() => setSelectedJob(null)}
+                className="px-5 py-2.5 rounded-xl font-medium text-slate-600 hover:bg-slate-200 transition"
+              >
+                Cancel
+              </button>
+              <button 
+                onClick={handleMarkAsApplied}
+                disabled={applying}
+                className="px-5 py-2.5 rounded-xl font-medium bg-green-600 text-white hover:bg-green-700 transition flex items-center gap-2 disabled:opacity-70"
+              >
+                {applying ? <Loader2 className="animate-spin" size={18}/> : <CheckCircle2 size={18}/>}
+                Mark as Applied
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

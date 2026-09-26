@@ -1,0 +1,92 @@
+const passport = require('passport');
+const GoogleStrategy = require('passport-google-oauth20').Strategy;
+const GitHubStrategy = require('passport-github2').Strategy;
+const User = require('../models/User');
+const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
+
+const generateRandomPassword = async () => {
+  const password = crypto.randomUUID();
+  const salt = await bcrypt.genSalt(10);
+  return await bcrypt.hash(password, salt);
+};
+
+if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
+  passport.use(new GoogleStrategy({
+      clientID: process.env.GOOGLE_CLIENT_ID,
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+      callbackURL: "/api/auth/google/callback"
+    },
+    async (accessToken, refreshToken, profile, done) => {
+      try {
+        let email = profile.emails && profile.emails[0] ? profile.emails[0].value : null;
+        if (!email) {
+          return done(null, false, { message: 'Google account has no email.' });
+        }
+        let user = await User.findOne({ email });
+        if (user) {
+          if (!user.googleId) {
+            user.googleId = profile.id;
+            await user.save();
+          }
+          return done(null, user);
+        }
+        
+        const hashedPassword = await generateRandomPassword();
+        user = new User({
+          name: profile.displayName,
+          email: email,
+          password: hashedPassword,
+          googleId: profile.id
+        });
+        await user.save();
+        return done(null, user);
+      } catch (err) {
+        return done(err, null);
+      }
+    }
+  ));
+}
+
+if (process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET) {
+  passport.use(new GitHubStrategy({
+      clientID: process.env.GITHUB_CLIENT_ID,
+      clientSecret: process.env.GITHUB_CLIENT_SECRET,
+      callbackURL: "/api/auth/github/callback",
+      scope: ['user:email']
+    },
+    async (accessToken, refreshToken, profile, done) => {
+      try {
+        let email = null;
+        if (profile.emails && profile.emails.length > 0) {
+          email = profile.emails[0].value;
+        } else {
+          return done(null, false, { message: 'GitHub account must have an email address' });
+        }
+        
+        let user = await User.findOne({ email });
+        if (user) {
+          if (!user.githubId) {
+            user.githubId = profile.id;
+            await user.save();
+          }
+          return done(null, user);
+        }
+        
+        const hashedPassword = await generateRandomPassword();
+        user = new User({
+          name: profile.displayName || profile.username,
+          email: email,
+          password: hashedPassword,
+          githubId: profile.id
+        });
+        await user.save();
+        return done(null, user);
+      } catch (err) {
+        return done(err, null);
+      }
+    }
+  ));
+}
+
+module.exports = passport;

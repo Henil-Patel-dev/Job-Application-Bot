@@ -1,0 +1,68 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Dependencies
+node_modules/
+frontend/node_modules/
+server/node_modules/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Editor/IDE directories
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+.idea
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Build outputs
+dist/
+build/
+out/
+coverage/
+
+# Server specifics
+server/uploads/
+
+# Developer, AI, and Phase Tracking files
+# (These are for the developer, not the end user checking the code)
+phase-1-scaffold-auth/
+phase-2-data-model-api/
+phase-3-scoring-logic/
+phase-4-resume-upload/
+phase-5-ui-integration/
+phase-6-integration-test/
+phase-7-advanced-features/
+phase-8-live-scraping/
+phase-9-google-github-oauth/
+phase-10-ai-semantic-scoring/
+phase-11-deployment/
+phase-*/
+instruction*/
+instructions/
+prompt*/
+prompts/
