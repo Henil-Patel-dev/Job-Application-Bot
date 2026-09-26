@@ -43,5 +43,10 @@ app.get('/api/protected', authMiddleware, (req, res) => {
   res.json({ message: 'Access granted', userId: req.user.id });
 });
 
+// Health check endpoint to keep Render awake 24/7
+app.get('/api/health', (req, res) => {
+  res.status(200).json({ status: 'Server is awake', time: new Date() });
+});
+
 const PORT = process.env.PORT || 5001;
 app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
