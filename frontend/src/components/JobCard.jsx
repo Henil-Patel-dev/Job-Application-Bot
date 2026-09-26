@@ -1,4 +1,4 @@
-import { MapPin, Briefcase, Clock, ArrowUpRight } from "lucide-react";
+import { MapPin, Briefcase, IndianRupee, ArrowUpRight } from "lucide-react";
 import { Link } from "react-router-dom";
 
 export default function JobCard({ job }) {
@@ -50,7 +50,7 @@ export default function JobCard({ job }) {
         </span>
 
         <span className="flex items-center gap-1">
-          <Clock size={15} />
+          <IndianRupee size={15} />
           {job.salary}
         </span>
 

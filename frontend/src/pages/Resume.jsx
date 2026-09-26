@@ -3,13 +3,6 @@ import { Upload, Sparkles } from "lucide-react";
 import { uploadResume, getMyResume } from "../services/resumeService";
 import { updateMyProfile } from "../services/userService";
 
-const analysis = [
-  ["Skills Matched", "8/10"],
-  ["Projects Found", "4/5"],
-  ["Experience Matched", "2/3"],
-  ["ATS Friendly", "Yes"],
-];
-
 export default function Resume() {
   const fileInputRef = useRef(null);
   const [resumeName, setResumeName] = useState("");
@@ -18,10 +11,16 @@ export default function Resume() {
   const [detectedSkills, setDetectedSkills] = useState([]);
   const [extractedText, setExtractedText] = useState("");
   const [extractedProfile, setExtractedProfile] = useState(null);
-  
-  const score = 92;
+  const score = detectedSkills.length > 0 ? Math.min(100, detectedSkills.length * 5) : 0;
   const circumference = 2 * Math.PI * 40;
   const offset = circumference - (score / 100) * circumference;
+
+  const analysis = [
+    ["Skills Detected", detectedSkills.length.toString()],
+    ["ATS Friendly", detectedSkills.length > 0 ? "Yes" : "Upload resume"],
+    ["Text Extracted", extractedText.length > 0 ? "Yes" : "No"],
+    ["Profile Auto-fill", extractedProfile ? "Available" : "—"],
+  ];
 
   useEffect(() => {
     const fetchResume = async () => {

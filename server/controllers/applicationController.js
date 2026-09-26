@@ -228,7 +228,12 @@ Format the response as a JSON array of objects, with each object having "questio
        text = text.substring(0, text.length - 3);
     }
     
-    const questions = JSON.parse(text);
+    let questions;
+    try {
+      questions = JSON.parse(text);
+    } catch {
+      return res.status(502).json({ message: 'AI returned an invalid response. Please try again.' });
+    }
     
     res.json({ questions });
   } catch (err) {

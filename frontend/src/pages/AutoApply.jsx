@@ -1,10 +1,12 @@
 import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { Save, Play, Loader2, Link as LinkIcon, CheckCircle2, ClipboardCopy } from "lucide-react";
 import { getMyProfile, updateMyProfile } from "../services/userService";
 import { getAutoApplyQueue, applyToJob } from "../services/applicationService";
 import { Link } from "react-router-dom";
 
 export default function AutoApply() {
+  const navigate = useNavigate();
   const [active, setActive] = useState(false);
   const [maxPerDay, setMaxPerDay] = useState(20);
   const [minMatchScore, setMinMatchScore] = useState(75);
@@ -38,7 +40,11 @@ export default function AutoApply() {
           setNotifications(data.autoApply.notifications ?? true);
         }
       })
-      .catch((err) => console.error(err))
+      .catch((err) => {
+        console.error(err);
+        localStorage.removeItem("authToken");
+        navigate("/login");
+      })
       .finally(() => setLoading(false));
   }, []);
 

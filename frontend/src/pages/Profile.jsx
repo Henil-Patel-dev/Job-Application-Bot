@@ -51,6 +51,7 @@ export default function Profile() {
         about:    profile.about,
       });
       setProfile((p) => ({ ...p, ...updated }));
+      if (updated.name) localStorage.setItem("userName", updated.name);
       setEditing(false);
     } catch (err) {
       setError(err.message || "Failed to save profile.");

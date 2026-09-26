@@ -26,12 +26,16 @@ export default function LandingPage() {
   const location = useLocation();
 
   useEffect(() => {
+    if (localStorage.getItem("authToken")) {
+      navigate("/dashboard", { replace: true });
+      return;
+    }
     const params = new URLSearchParams(location.search);
     if (params.get("error") === "oauth_failed") {
       setShowLogin(true);
       setError("OAuth authentication failed. Please try again or use email login.");
     }
-  }, [location]);
+  }, [location, navigate]);
 
   const openLogin = () => {
     setShowLogin(true);

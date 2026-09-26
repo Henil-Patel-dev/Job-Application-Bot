@@ -26,23 +26,27 @@ cron.schedule('0 */8 * * *', async () => {
       const source = 'freehire';
       const location = locationMap.get(query) || '';
       
-      const freshJobs = await scraper.scrape(source, query, location);
-      
-      const expiresAt = new Date();
-      expiresAt.setHours(expiresAt.getHours() + 8);
-      
-      await JobCache.findOneAndUpdate(
-        { query, source },
-        { 
-          query, 
-          location, 
-          source, 
-          jobs: freshJobs, 
-          fetchedAt: new Date(),
-          expiresAt
-        },
-        { upsert: true }
-      );
+      try {
+        const freshJobs = await scraper.scrape(source, query, location);
+        
+        const expiresAt = new Date();
+        expiresAt.setHours(expiresAt.getHours() + 8);
+        
+        await JobCache.findOneAndUpdate(
+          { query, source },
+          { 
+            query, 
+            location, 
+            source, 
+            jobs: freshJobs, 
+            fetchedAt: new Date(),
+            expiresAt
+          },
+          { upsert: true }
+        );
+      } catch (scrapeErr) {
+        console.error(`[Cron] Failed scraping query "${query}":`, scrapeErr.message);
+      }
     }
     console.log('[Cron] refreshJobCache completed.');
   } catch (error) {
