@@ -94,3 +94,6 @@ there, and not implementation detail that belongs in
 
 - **Phase 6 implemented (2026-09-26): Integration test / end-to-end verification.** The application MVP is completely verified and functional.
 - **Phase 7 implemented (2026-09-26): Advanced Features & UI Completion.** Extended the MVP to include previously mocked features (Cover Letter generation, Preferences, Settings) and simulated AutoApply logic. Wired up `CoverLetter.jsx` and `AutoApply.jsx` to real backend API endpoints.
+- **Phase 9 debugging (2026-09-27): Fixed Live Deployment CORS and OAuth Bugs.**
+  - **Issue**: Registration failed silently with "Error connecting to server" and OAuth logins redirected to the home page (`/login`) instead of `/dashboard`. Both were traced to the live Render backend's `FRONTEND_URL` environment variable being incorrectly set to a `/login` suffixed URL. This caused CORS mismatches on POST requests and malformed OAuth redirect URLs that the React Router didn't recognize.
+  - **Resolution**: Updated `FRONTEND_URL` on Render to exactly match the live Vercel base URL (`https://jobradar-lac-psi.vercel.app`). Both flows were verified working live.
