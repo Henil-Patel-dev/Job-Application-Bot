@@ -66,3 +66,14 @@ instruction*/
 instructions/
 prompt*/
 prompts/
+.AGENTS.md
+API_ROUTES.md
+ARCHITECTURE.md
+DEPLOYMENT.md
+DESIGN.md
+FLOW.md
+MEMORY.md
+RULES.md
+STATUS.md
+STATUS.md
+TECHNICAL_DESIGN.md
