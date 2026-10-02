@@ -23,15 +23,13 @@ function computeMatchScore(resumeSkills = [], jobSkills = []) {
   return Math.round((matched / jobSkills.length) * 100);
 }
 
-const { GoogleGenerativeAI } = require('@google/generative-ai');
+const { GoogleGenAI } = require('@google/genai');
+const genai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
 async function computeSemanticScore(resumeText, jobDescription) {
   if (!process.env.GEMINI_API_KEY) return null;
 
   try {
-    const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-    const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
-
     const prompt = `You are a technical job-matching assistant.
 Given the resume text and job description below, rate how well the candidate
 matches the job on a scale of 0 to 100.
@@ -50,16 +48,12 @@ ${resumeText.substring(0, 2000)}
 Job Description (first 1500 chars):
 ${jobDescription.substring(0, 1500)}`;
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 8000);
-
-    const result = await model.generateContent(prompt, {
-      signal: controller.signal
+    const result = await genai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: prompt,
     });
-    
-    clearTimeout(timeoutId);
 
-    let text = result.response.text().trim();
+    let text = result.text.trim();
     if (text.startsWith('\`\`\`json')) {
        text = text.substring(7);
     }

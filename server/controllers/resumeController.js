@@ -53,20 +53,22 @@ exports.createResume = async (req, res) => {
     // Extract profile info via Gemini
     let extractedProfile = null;
     try {
-      const { GoogleGenerativeAI } = require('@google/generative-ai');
+      const { GoogleGenAI } = require('@google/genai');
       if (process.env.GEMINI_API_KEY) {
-        const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-        const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+        const genai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
         const prompt = `Extract the following details from this resume text: name, email, phone, location, a short professional headline, and a short summary (about).
         Return ONLY a raw JSON object with these keys: "name", "email", "phone", "location", "headline", "about". Leave empty string if not found. Do not include markdown formatting.
         Resume text:
         ${extractedText.substring(0, 3000)}`;
         
-        const result = await model.generateContent(prompt);
-        let text = result.response.text().trim();
-        if (text.startsWith('\`\`\`json')) text = text.substring(7);
-        if (text.startsWith('\`\`\`')) text = text.substring(3);
-        if (text.endsWith('\`\`\`')) text = text.substring(0, text.length - 3);
+        const result = await genai.models.generateContent({
+          model: 'gemini-2.5-flash',
+          contents: prompt,
+        });
+        let text = result.text.trim();
+        if (text.startsWith('```json')) text = text.substring(7);
+        if (text.startsWith('```')) text = text.substring(3);
+        if (text.endsWith('```')) text = text.substring(0, text.length - 3);
         
         extractedProfile = JSON.parse(text);
       }

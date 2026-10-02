@@ -1,6 +1,5 @@
 const Job = require('../models/Job');
 const Resume = require('../models/Resume');
-const JobCache = require('../models/JobCache');
 const scraper = require('../utils/scraper');
 const { computeMatchScore } = require('../utils/score');
 
@@ -9,42 +8,24 @@ exports.getJobs = async (req, res) => {
     const query = (req.query.q || '').trim().toLowerCase();
     const location = (req.query.location || '').trim();
     
-    let seededJobs = await Job.find().sort({ postedAt: -1 }).lean();
-    let liveJobs = [];
-    
+    // Build a MongoDB query filter
+    const filter = {};
     if (query) {
-      const source = 'freehire';
-      let cached = await JobCache.findOne({ query, source });
-      
-      if (!cached || new Date() > cached.expiresAt) {
-        try {
-          const freshJobs = await scraper.scrape(source, query, location);
-          const expiresAt = new Date();
-          expiresAt.setHours(expiresAt.getHours() + 8);
-          
-          cached = await JobCache.findOneAndUpdate(
-            { query, source },
-            { 
-              query, 
-              location, 
-              source, 
-              jobs: freshJobs, 
-              fetchedAt: new Date(),
-              expiresAt
-            },
-            { upsert: true, new: true }
-          );
-        } catch (scrapeErr) {
-          console.error('Scraping error:', scrapeErr);
-        }
-      }
-      
-      if (cached && cached.jobs) {
-        liveJobs = cached.jobs;
-      }
+      filter.$or = [
+        { title: { $regex: query, $options: 'i' } },
+        { company: { $regex: query, $options: 'i' } },
+        { skills: { $regex: query, $options: 'i' } }
+      ];
+    }
+    if (location) {
+      filter.location = { $regex: location, $options: 'i' };
     }
     
-    const allJobs = [...liveJobs, ...seededJobs];
+    // Query directly from the unified Job collection (populated by cron)
+    let allJobs = await Job.find(filter).sort({ postedAt: -1 }).lean();
+    
+    // (Optional) still deduplicate just in case
+    let liveJobs = [];
     const uniqueJobsMap = new Map();
     
     for (const job of allJobs) {

@@ -23,6 +23,7 @@ export default function AutoApply() {
   
   const [selectedJob, setSelectedJob] = useState(null);
   const [applying, setApplying] = useState(false);
+  const [formData, setFormData] = useState({ name: '', email: '', phone: '', linkedin: '' });
   
   const [userData, setUserData] = useState(null);
 
@@ -218,7 +219,15 @@ export default function AutoApply() {
                   </span>
                 </div>
                 <button 
-                  onClick={() => setSelectedJob(job)}
+                  onClick={() => {
+                    setSelectedJob(job);
+                    setFormData({
+                      name: userData?.name || '',
+                      email: userData?.email || '',
+                      phone: userData?.phone || '',
+                      linkedin: 'https://linkedin.com/in/example'
+                    });
+                  }}
                   className="px-5 py-2.5 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-xl font-medium transition"
                 >
                   Review & Apply
@@ -261,29 +270,29 @@ export default function AutoApply() {
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-slate-500 uppercase">Full Name</label>
                   <div className="flex gap-2">
-                    <input readOnly value={userData?.name || ''} className="w-full border rounded-lg px-3 py-2 bg-slate-50 text-sm" />
-                    <button onClick={() => handleCopy(userData?.name)} className="p-2 border rounded-lg hover:bg-slate-100"><ClipboardCopy size={16}/></button>
+                    <input value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} className="w-full border rounded-lg px-3 py-2 bg-slate-50 text-sm focus:border-blue-400 outline-none" />
+                    <button onClick={() => handleCopy(formData.name)} className="p-2 border rounded-lg hover:bg-slate-100"><ClipboardCopy size={16}/></button>
                   </div>
                 </div>
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-slate-500 uppercase">Email</label>
                   <div className="flex gap-2">
-                    <input readOnly value={userData?.email || ''} className="w-full border rounded-lg px-3 py-2 bg-slate-50 text-sm" />
-                    <button onClick={() => handleCopy(userData?.email)} className="p-2 border rounded-lg hover:bg-slate-100"><ClipboardCopy size={16}/></button>
+                    <input value={formData.email} onChange={(e) => setFormData({...formData, email: e.target.value})} className="w-full border rounded-lg px-3 py-2 bg-slate-50 text-sm focus:border-blue-400 outline-none" />
+                    <button onClick={() => handleCopy(formData.email)} className="p-2 border rounded-lg hover:bg-slate-100"><ClipboardCopy size={16}/></button>
                   </div>
                 </div>
                 <div className="space-y-1 md:col-span-2">
                   <label className="text-xs font-bold text-slate-500 uppercase">Phone</label>
                   <div className="flex gap-2">
-                    <input readOnly value={userData?.phone || ''} className="w-full border rounded-lg px-3 py-2 bg-slate-50 text-sm" />
-                    <button onClick={() => handleCopy(userData?.phone)} className="p-2 border rounded-lg hover:bg-slate-100"><ClipboardCopy size={16}/></button>
+                    <input value={formData.phone} onChange={(e) => setFormData({...formData, phone: e.target.value})} className="w-full border rounded-lg px-3 py-2 bg-slate-50 text-sm focus:border-blue-400 outline-none" />
+                    <button onClick={() => handleCopy(formData.phone)} className="p-2 border rounded-lg hover:bg-slate-100"><ClipboardCopy size={16}/></button>
                   </div>
                 </div>
                 <div className="space-y-1 md:col-span-2">
                   <label className="text-xs font-bold text-slate-500 uppercase">LinkedIn / Portfolio</label>
                   <div className="flex gap-2">
-                    <input readOnly value="https://linkedin.com/in/example" className="w-full border rounded-lg px-3 py-2 bg-slate-50 text-sm" />
-                    <button onClick={() => handleCopy("https://linkedin.com/in/example")} className="p-2 border rounded-lg hover:bg-slate-100"><ClipboardCopy size={16}/></button>
+                    <input value={formData.linkedin} onChange={(e) => setFormData({...formData, linkedin: e.target.value})} className="w-full border rounded-lg px-3 py-2 bg-slate-50 text-sm focus:border-blue-400 outline-none" />
+                    <button onClick={() => handleCopy(formData.linkedin)} className="p-2 border rounded-lg hover:bg-slate-100"><ClipboardCopy size={16}/></button>
                   </div>
                 </div>
               </div>

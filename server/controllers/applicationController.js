@@ -80,14 +80,13 @@ exports.generateCoverLetter = async (req, res) => {
     const userData = await User.findById(req.user.id);
     const name = userData ? userData.name : 'Applicant';
     
-    const { GoogleGenerativeAI } = require('@google/generative-ai');
+    const { GoogleGenAI } = require('@google/genai');
     
     if (!process.env.GEMINI_API_KEY) {
       return res.status(500).json({ message: 'Gemini API key not configured.' });
     }
 
-    const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-    const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+    const genai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
     const prompt = `You are writing a professional cover letter.
 Candidate name: ${name}
@@ -103,8 +102,11 @@ Rules:
 - Be specific about how the candidate's skills match the job requirements.
 - Output ONLY the cover letter text, no preamble or markdown formatting.`;
 
-    const result = await model.generateContent(prompt);
-    const letter = result.response.text();
+    const result = await genai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: prompt,
+    });
+    const letter = result.text;
 
     res.json({ coverLetter: letter });
   } catch (err) {
@@ -199,14 +201,13 @@ exports.generateInterviewPrep = async (req, res) => {
     
     const job = application.job;
     
-    const { GoogleGenerativeAI } = require('@google/generative-ai');
+    const { GoogleGenAI } = require('@google/genai');
     
     if (!process.env.GEMINI_API_KEY) {
       return res.status(500).json({ message: 'Gemini API key not configured.' });
     }
 
-    const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-    const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+    const genai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
     
     const prompt = `Given this job description, generate 8 likely interview questions (mix of technical and behavioral) with brief guidance on how to answer each.
 Role: ${job.title} at ${job.company}
@@ -215,8 +216,11 @@ Description: ${job.description ? job.description.substring(0, 2000) : 'Not speci
 
 Format the response as a JSON array of objects, with each object having "question" and "guidance" string properties. Do not output markdown code blocks around the JSON, just the raw JSON array.`;
 
-    const result = await model.generateContent(prompt);
-    let text = result.response.text().trim();
+    const result = await genai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: prompt,
+    });
+    let text = result.text.trim();
     
     if (text.startsWith('\`\`\`json')) {
        text = text.substring(7);

@@ -31,6 +31,9 @@ export default function JobDetails() {
       await applyToJob(id);
       setApplyStatus("success");
       setApplyMsg("Application submitted!");
+      if (job.sourceUrl) {
+        window.open(job.sourceUrl, '_blank');
+      }
     } catch (err) {
       if (err.message === "Already applied") {
         setApplyStatus("already");
