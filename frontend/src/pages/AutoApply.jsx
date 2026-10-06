@@ -275,7 +275,19 @@ export default function AutoApply() {
                     <h3 className="font-semibold text-base">{task.job?.title || 'Unknown Job'}</h3>
                     <p className="text-slate-500 text-sm">{task.job?.company} • {task.job?.location}</p>
                   </div>
-                  <span className={`px-3 py-1 rounded-full text-xs font-semibold ${badge}`}>{task.status}</span>
+                  <div className="flex items-center gap-3">
+                    {task.screenshotUrl && (
+                      <a
+                        href={`${import.meta.env.VITE_WORKER_URL}${task.screenshotUrl}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs text-indigo-600 hover:underline font-medium"
+                      >
+                        View Receipt ↗
+                      </a>
+                    )}
+                    <span className={`px-3 py-1 rounded-full text-xs font-semibold ${badge}`}>{task.status}</span>
+                  </div>
                 </div>
               );
             })}

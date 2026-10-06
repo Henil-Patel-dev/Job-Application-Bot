@@ -1,6 +1,7 @@
 const atsRegistry = require('./ats/index');
-require('../models/Job'); // Ensure Job schema is registered for population
+require('../models/Job');
 const User = require('../models/User');
+const { runPlaywrightApply } = require('./playwrightRunner');
 
 const API_BASE = process.env.MAIN_API_URL || 'http://localhost:5001/api';
 const WORKER_SECRET = process.env.WORKER_SECRET || '';
@@ -36,16 +37,22 @@ async function processOne(task) {
   await task.save();
   await notifyAPI(userId, task._id, 'Applying', 'Task picked up by worker.');
 
-  // Stub Playwright action
-  console.log('[Worker] Simulating Playwright filling form...');
-  await new Promise(r => setTimeout(r, 2000));
+  // Playwright execution with real network interception
+  const jobUrl = task.job.sourceUrl || '';
+  console.log(`[Worker] Launching Playwright for: ${jobUrl || 'no URL, using stub'}`);
 
-  // Transition: Applying → Submitted
-  task.status = 'Submitted';
-  task.logs.push({ message: 'Successfully applied to job.' });
+  let result = { success: false, screenshotPath: null, message: 'No URL provided for job.' };
+  if (jobUrl) {
+    result = await runPlaywrightApply(jobUrl);
+  }
+
+  const finalStatus = result.success ? 'Submitted' : 'Failed';
+  task.status = finalStatus;
+  if (result.screenshotPath) task.screenshotUrl = result.screenshotPath;
+  task.logs.push({ message: result.message });
   await task.save();
-  await notifyAPI(userId, task._id, 'Submitted', 'Successfully applied to job.');
-  console.log('[Worker] Task marked as Submitted.');
+  await notifyAPI(userId, task._id, finalStatus, result.message);
+  console.log(`[Worker] Task ${task._id} finished: ${finalStatus}.`);
 }
 
 async function processPendingApplications() {

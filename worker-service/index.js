@@ -75,6 +75,7 @@ async function runScrapeCycle() {
 
 // ─── HTTP server (keep-alive health endpoint) ─────────────────────────────────
 const app = express();
+app.use('/screenshots', express.static(require('path').join(__dirname, 'screenshots')));
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', lastScrapedAt });
