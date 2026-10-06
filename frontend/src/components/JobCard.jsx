@@ -2,86 +2,125 @@ import { MapPin, Briefcase, IndianRupee, ArrowUpRight } from "lucide-react";
 import { Link } from "react-router-dom";
 
 export default function JobCard({ job }) {
+  const initials = job.company?.charAt(0)?.toUpperCase() || "?";
+
+  // Score colour — single accent family, never mixing green + blue + indigo
+  const scoreColor =
+    (job.matchScore ?? 0) >= 70
+      ? "bg-green-50 text-green-700 border-green-200"
+      : (job.matchScore ?? 0) >= 40
+        ? "bg-amber-50 text-amber-700 border-amber-200"
+        : "bg-slate-100 text-slate-500 border-slate-200";
+
   return (
-    <div className="bg-white border border-slate-200 rounded-xl p-4 hover:shadow-lg hover:border-blue-200 transition">
-
-      <div className="flex justify-between gap-4">
-
-        <div className="flex gap-4">
-
-          <div className="w-10 h-10 shrink-0 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center font-bold">
-            {job.company?.charAt(0) || "C"}
+    <div
+      className="
+        bg-white border border-slate-200 rounded-2xl p-5
+        shadow-[0_1px_3px_rgba(15,23,42,0.06)]
+        hover:border-indigo-200 hover:shadow-[0_4px_12px_rgba(79,70,229,0.08)]
+        transition-all duration-200
+        flex flex-col gap-4
+      "
+    >
+      {/* ── Header row ── */}
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex gap-3 min-w-0">
+          {/* Company avatar */}
+          <div className="w-10 h-10 shrink-0 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center font-bold text-sm">
+            {initials}
           </div>
-
-          <div>
-            <p className="text-xs text-blue-600 font-medium">
-              {job.company}
-            </p>
-
-            <h3 className="font-semibold text-sm mt-1">
-              {job.title}
-            </h3>
+          <div className="min-w-0 pt-0.5">
+            <p className="text-xs font-medium text-indigo-600 truncate">{job.company}</p>
+            <h3 className="font-semibold text-sm text-slate-800 mt-0.5 truncate">{job.title}</h3>
           </div>
-
         </div>
 
-        <div className="text-right">
-          <p className="text-xl font-bold text-green-600">
-            {job.matchScore ?? '--'}%
-          </p>
-
-          <p className="text-xs text-slate-400">
-            AI Match
-          </p>
-        </div>
-
-      </div>
-
-      <div className="flex flex-wrap gap-4 mt-5 text-sm text-slate-500">
-
-        <span className="flex items-center gap-1">
-          <MapPin size={15} />
-          {job.location}
-        </span>
-
-        <span className="flex items-center gap-1">
-          <Briefcase size={15} />
-          {job.type}
-        </span>
-
-        <span className="flex items-center gap-1">
-          <IndianRupee size={15} />
-          {job.salary}
-        </span>
-
-      </div>
-
-      <div className="flex flex-wrap gap-2 mt-4">
-        {job.skills?.map((skill) => (
+        {/* Match score */}
+        <div className="shrink-0 text-right">
           <span
-            key={skill}
-            className="text-xs bg-slate-100 px-3 py-1.5 rounded-full"
+            className={`inline-block text-xs font-semibold px-2.5 py-1 rounded-full border ${scoreColor}`}
+            style={{ fontFamily: "var(--font-mono)", fontVariantNumeric: "tabular-nums" }}
           >
-            {skill}
+            {job.matchScore ?? "--"}%
           </span>
-        ))}
+          <p className="text-[10px] text-slate-400 mt-1">AI Match</p>
+        </div>
       </div>
 
-      <div className="flex gap-3 mt-5">
+      {/* ── Meta row ── */}
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+        {job.location && (
+          <span className="flex items-center gap-1">
+            <MapPin size={13} className="text-slate-400" />
+            {job.location}
+          </span>
+        )}
+        {job.type && (
+          <span className="flex items-center gap-1">
+            <Briefcase size={13} className="text-slate-400" />
+            {job.type}
+          </span>
+        )}
+        {job.salary && (
+          <span className="flex items-center gap-1">
+            <IndianRupee size={13} className="text-slate-400" />
+            {job.salary}
+          </span>
+        )}
+      </div>
 
+      {/* ── Skills ── */}
+      {job.skills?.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {job.skills.slice(0, 5).map((skill) => (
+            <span
+              key={skill}
+              className="text-[11px] bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full font-medium"
+            >
+              {skill}
+            </span>
+          ))}
+          {job.skills.length > 5 && (
+            <span className="text-[11px] text-slate-400 px-2 py-1">
+              +{job.skills.length - 5} more
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* ── Actions ── */}
+      <div className="flex gap-2 mt-auto pt-1">
         <Link
           to={`/jobs/${job._id}`}
-          className="flex-1 text-center bg-blue-600 text-white py-2 rounded-lg text-sm font-medium hover:bg-blue-700"
+          className="
+            flex-1 text-center
+            bg-indigo-600 text-white py-2.5 rounded-xl text-xs font-semibold
+            hover:bg-indigo-700
+            active:scale-[0.98] active:bg-indigo-800
+            transition-all duration-150
+          "
         >
-          View Job
+          View job
         </Link>
 
-        <button className="px-4 border border-slate-200 rounded-xl hover:bg-slate-50">
-          <ArrowUpRight size={18} />
-        </button>
-
+        {job.sourceUrl && (
+          <a
+            href={job.sourceUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Open original posting"
+            className="
+              px-3 border border-slate-200 rounded-xl text-slate-500
+              hover:bg-slate-50 hover:border-slate-300
+              active:scale-[0.98]
+              transition-all duration-150
+              flex items-center
+            "
+          >
+            <ArrowUpRight size={17} />
+          </a>
+        )}
       </div>
-
     </div>
   );
 }
