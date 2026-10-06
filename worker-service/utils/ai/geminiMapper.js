@@ -40,11 +40,12 @@ async function mapFields(a11yTree, userProfileSchema) {
 
 /**
  * Computes an MD5 hash of the A11y tree to be used as a cache key.
- * @param {Object} a11yTree - The tree to hash.
+ * @param {string|Object} a11yTree - The tree to hash (YAML string or object).
  * @returns {string} The hash.
  */
 function hashA11yTree(a11yTree) {
-  return crypto.createHash('md5').update(JSON.stringify(a11yTree)).digest('hex');
+  const content = typeof a11yTree === 'string' ? a11yTree : JSON.stringify(a11yTree);
+  return crypto.createHash('md5').update(content).digest('hex');
 }
 
 module.exports = {

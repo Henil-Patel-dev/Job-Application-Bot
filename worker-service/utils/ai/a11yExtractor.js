@@ -12,8 +12,8 @@ async function extractA11yTree(url) {
   try {
     await page.goto(url, { waitUntil: 'networkidle' });
 
-    // Snapshot the entire accessibility tree
-    const snapshot = await page.accessibility.snapshot();
+    // Snapshot the entire accessibility tree (ARIA snapshot YAML string)
+    const snapshot = await page.locator('body').ariaSnapshot();
     return snapshot;
   } finally {
     await browser.close();
