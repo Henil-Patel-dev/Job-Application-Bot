@@ -90,11 +90,11 @@ export default function Sidebar({ open, onClose }) {
         <div className="h-16 px-5 flex items-center justify-between border-b border-white/10">
           <div>
             <h1 className="text-base font-bold text-white">
-              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-[10px] mr-1">A</span>
-              AutoApply<span className="text-blue-300">AI</span>
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-indigo-600 text-[10px] mr-1">A</span>
+              AutoApply<span className="text-indigo-300">AI</span>
             </h1>
 
-            <p className="text-[9px] tracking-wide text-blue-200/70 ml-6 -mt-0.5">
+            <p className="text-[9px] tracking-wide text-indigo-200/60 ml-6 -mt-0.5">
               YOUR AI JOB AGENT
             </p>
           </div>
@@ -103,13 +103,13 @@ export default function Sidebar({ open, onClose }) {
             onClick={onClose}
             className="lg:hidden p-2"
           >
-            <X size={20} className="text-blue-100" />
+            <X size={20} className="text-indigo-100" />
           </button>
         </div>
 
         <nav className="flex-1 p-3 space-y-1">
 
-          <p className="text-[10px] uppercase text-blue-200/60 font-semibold px-3 mb-3">
+          <p className="text-[10px] uppercase text-indigo-200/50 font-semibold px-3 mb-3">
             Main Menu
           </p>
 
@@ -124,8 +124,8 @@ export default function Sidebar({ open, onClose }) {
                 className={({ isActive }) =>
                   `flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium transition ${
                     isActive
-                      ? "bg-blue-500 text-white shadow-lg shadow-blue-950/20"
-                        : "text-blue-100/75 hover:bg-white/10 hover:text-white"
+                      ? "bg-indigo-600 text-white shadow-lg shadow-indigo-900/40"
+                        : "text-slate-300/80 hover:bg-white/10 hover:text-white"
                   }`
                 }
               >
@@ -135,7 +135,7 @@ export default function Sidebar({ open, onClose }) {
             );
           })}
 
-          <p className="text-[10px] uppercase text-blue-200/60 font-semibold px-3 pt-7 mb-3">
+          <p className="text-[10px] uppercase text-indigo-200/50 font-semibold px-3 pt-7 mb-3">
             Account
           </p>
 
@@ -143,10 +143,10 @@ export default function Sidebar({ open, onClose }) {
             to="/profile"
             onClick={onClose}
             className={({ isActive }) =>
-              `flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium ${
+              `flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium transition ${
                 isActive
-                  ? "bg-blue-500 text-white"
-                  : "text-blue-100/75 hover:bg-white/10 hover:text-white"
+                  ? "bg-indigo-600 text-white shadow-lg shadow-indigo-900/40"
+                  : "text-slate-300/80 hover:bg-white/10 hover:text-white"
               }`
             }
           >
@@ -158,10 +158,10 @@ export default function Sidebar({ open, onClose }) {
             to="/settings"
             onClick={onClose}
             className={({ isActive }) =>
-              `flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium ${
+              `flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium transition ${
                 isActive
-                  ? "bg-blue-500 text-white"
-                  : "text-blue-100/75 hover:bg-white/10 hover:text-white"
+                  ? "bg-indigo-600 text-white shadow-lg shadow-indigo-900/40"
+                  : "text-slate-300/80 hover:bg-white/10 hover:text-white"
               }`
             }
           >
@@ -175,7 +175,7 @@ export default function Sidebar({ open, onClose }) {
 
           <button
             onClick={handleLogout}
-            className="w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm text-blue-100/75 hover:bg-white/10 hover:text-white"
+            className="w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm text-slate-300/80 hover:bg-white/10 hover:text-white transition"
           >
             <LogOut size={19} />
             Logout

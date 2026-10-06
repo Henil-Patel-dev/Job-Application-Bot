@@ -15,6 +15,8 @@ server/node_modules/
 # Environment variables
 .env
 .env.*
+.env.*.local
+*.local
 !.env.example
 
 # OS generated files
@@ -41,9 +43,11 @@ Thumbs.db
 
 # Build outputs
 dist/
+**/dist/
 build/
 out/
 coverage/
+.vite/
 
 # Server specifics
 server/uploads/
@@ -81,6 +85,7 @@ PRESENTATION_PREP.md
 # Agent / AI tool configs (not for end users)
 .docs/
 .agents/
+.gemini/
 .claude/
 .devin/
 .windsurf/
@@ -141,6 +146,27 @@ data/
 test-upload.js
 server/seed.js
 server/resetDb.js
+worker-service/test-a11y.js
+worker-service/dummy-form.html
+
+# Test files (do not affect production)
+*.test.js
+*.spec.js
+**/__tests__/
+**/*.test.ts
+**/*.spec.ts
+jest.config.*
+vitest.config.*
+
+# Docs / ADRs (dev-only reference material)
+docs/
+GLOSSARY.md
+PRESENTATION_PREP.md
+
+# Stale scaffold assets (unused Vite/CRA defaults)
+frontend/src/assets/react.svg
+frontend/src/assets/vite.svg
+frontend/README.md
 
 # Deployment config (may contain sensitive defaults)
 server/render.yaml
