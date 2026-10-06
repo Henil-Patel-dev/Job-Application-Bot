@@ -1,6 +1,6 @@
 # Scraper Deployed as a Standalone Microservice in a Monorepo Subfolder
 
-The job scraper (Puppeteer + LinkedIn adapter, per ADR-0003) runs as a separate Node.js process in `/scraper-service/` within the same GitHub monorepo, deployed independently to a second Render free account. This supersedes the in-process `node-cron` deployment decision in ADR-0003.
+The job scraper (Puppeteer + LinkedIn adapter, per ADR-0003) runs as a separate Node.js process in `/worker-service/` within the same GitHub monorepo, deployed independently to a second Render free account. This supersedes the in-process `node-cron` deployment decision in ADR-0003.
 
 **Why not in-process:** Puppeteer consumes 150–300MB of RAM per browser instance. Running it inside the main Express process on Render's free tier (512MB RAM) would cause the API to become unresponsive or OOM-crash during every Scrape Cycle.
 
@@ -18,7 +18,7 @@ The job scraper (Puppeteer + LinkedIn adapter, per ADR-0003) runs as a separate 
 
 - The scraper service owns the full **Job Ingestion** boundary: `linkedinAdapter.js`, `freehire.js`, the cron scheduler, Puppeteer, jobHash computation, and upsert logic.
 - `server/jobs/refreshJobCache.js` and `server/utils/scraper/` in the main Express repo are **deleted** when the scraper service goes live. Two processes writing to the same collection with different codebases will cause deduplication drift.
-- The `Job` Mongoose model is duplicated in `/scraper-service/models/Job.js`. If the schema changes, both copies must be updated together.
+- The `Job` Mongoose model is duplicated in `/worker-service/models/Job.js`. If the schema changes, both copies must be updated together.
 - The scraper service uses a self-contained `node-cron` schedule (every 6 hours + immediate on startup). No coordination with the main API is needed.
 - Render free tier services spin down after 15 minutes of inactivity. UptimeRobot (free external monitor) is configured to ping the scraper service's `/health` endpoint every 5 minutes to keep it alive. Self-ping is not used — an external monitor is more reliable because it detects process crashes that a self-ping cannot.
 - Future Scraper Adapters (Naukri, Jooble, RSS) are added to the scraper service only. The main API is unaffected.
