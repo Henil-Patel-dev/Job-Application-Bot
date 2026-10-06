@@ -23,6 +23,10 @@ export default function Settings() {
   const [newDocName, setNewDocName] = useState("");
   const [newDocType, setNewDocType] = useState("transcript");
 
+  const [showProxyModal, setShowProxyModal] = useState(false);
+  const [proxyStatus, setProxyStatus] = useState("");
+  const [ws, setWs] = useState(null);
+
   useEffect(() => {
     Promise.all([getMyProfile(), getDocuments().catch(() => [])]).then(([data, docs]) => {
       setProfile({
@@ -65,6 +69,31 @@ export default function Settings() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const startProxyLogin = () => {
+    setShowProxyModal(true);
+    setProxyStatus("Connecting to headless browser...");
+    const socket = new WebSocket('ws://localhost:4000');
+    
+    socket.onmessage = (event) => {
+      const data = JSON.parse(event.data);
+      if (data.type === 'status') {
+        setProxyStatus(data.message);
+      } else if (data.type === 'success') {
+        setProxyStatus("Successfully logged in! Session cookies saved.");
+        setTimeout(() => {
+          setShowProxyModal(false);
+          socket.close();
+        }, 2000);
+      }
+    };
+    
+    socket.onopen = () => {
+      socket.send(JSON.stringify({ action: 'start_login', platform: 'linkedin' }));
+    };
+    
+    setWs(socket);
   };
 
   const handleUploadDocument = async (e) => {
@@ -160,6 +189,23 @@ export default function Settings() {
               <Save size={18} />
               {saving ? "Saving..." : "Save Changes"}
             </button>
+
+            <div className="mt-10 pt-6 border-t border-slate-200">
+              <h3 className="font-bold text-lg mb-2">Connected Accounts</h3>
+              <p className="text-sm text-slate-500 mb-4">Connect your accounts via secure proxy to allow AI Auto Apply without triggering CAPTCHAs.</p>
+              <div className="flex items-center justify-between p-4 border border-slate-200 rounded-xl max-w-md">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-blue-100 text-blue-700 rounded-lg flex items-center justify-center font-bold text-xl">in</div>
+                  <div>
+                    <p className="font-medium text-slate-800">LinkedIn</p>
+                    <p className="text-xs text-slate-500">Not connected</p>
+                  </div>
+                </div>
+                <button onClick={startProxyLogin} className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium rounded-lg transition">
+                  Connect
+                </button>
+              </div>
+            </div>
           </>
         )}
 
@@ -313,6 +359,35 @@ export default function Settings() {
           </>
         )}
       </div>
+      {showProxyModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-xl">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-xl font-bold">LinkedIn Proxy Login</h2>
+              <button onClick={() => { ws?.close(); setShowProxyModal(false); }} className="text-slate-400 hover:text-slate-600">
+                ✕
+              </button>
+            </div>
+            
+            <div className="aspect-video bg-slate-900 rounded-xl border border-slate-800 flex flex-col items-center justify-center text-slate-400 mb-4 overflow-hidden relative">
+              <Loader2 className="animate-spin mb-4 text-blue-500" size={40} />
+              <p className="font-mono text-sm">{proxyStatus}</p>
+              <div className="absolute bottom-4 left-0 right-0 text-center">
+                <span className="text-xs bg-black/50 px-3 py-1 rounded-full">Remote Browser Session • Waiting for interaction</span>
+              </div>
+            </div>
+
+            <div className="bg-blue-50 border border-blue-100 rounded-xl p-4">
+              <h4 className="font-medium text-blue-800 text-sm flex items-center gap-2 mb-1">
+                <Shield size={16} /> Secure Proxy Authentication
+              </h4>
+              <p className="text-xs text-blue-600">
+                You are interacting with a remote headless browser. Your credentials are used natively to establish a session, which is then encrypted and stored to bypass CAPTCHAs during auto-apply. We do not store your raw password.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

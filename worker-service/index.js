@@ -1,6 +1,8 @@
 require('dotenv').config();
 const express = require('express');
 const mongoose = require('mongoose');
+const { WebSocketServer } = require('ws');
+const http = require('http');
 const cron = require('node-cron');
 const Job = require('./models/Job');
 const { computeJobHash } = require('./utils/jobHash');
@@ -78,13 +80,48 @@ app.get('/health', (_req, res) => {
   res.json({ status: 'ok', lastScrapedAt });
 });
 
+// ATS Testing endpoint (isolated from cron loop)
+app.use(express.json());
+app.post('/api/test-ats-apply', async (req, res) => {
+  const { url, userProfile, job } = req.body;
+  if (!url) return res.status(400).json({ error: 'url is required' });
+
+  const atsRegistry = require('./utils/ats/index');
+  const adapter = atsRegistry.getAdapterForUrl(url);
+  if (!adapter) {
+    return res.status(404).json({ error: 'No ATS adapter found for this URL', fallback: 'playwright' });
+  }
+
+  try {
+    const result = await adapter.apply(job || { id: 'test-job' }, userProfile || { name: 'Test User', email: 'test@example.com' });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // ─── Bootstrap ────────────────────────────────────────────────────────────────
 async function start() {
   await mongoose.connect(process.env.MONGO_URI);
   console.log('[Scraper] MongoDB connected.');
 
   const PORT = process.env.PORT || 4000;
-  app.listen(PORT, () => console.log(`[Scraper] Health endpoint listening on port ${PORT}.`));
+  const server = http.createServer(app);
+
+  const wss = new WebSocketServer({ server });
+  wss.on('connection', (ws) => {
+    console.log('[Scraper] New WS connection for Proxy Login');
+    ws.on('message', (message) => {
+      console.log('received: %s', message);
+      // MVP placeholder: simulate successful login after receiving credentials/actions
+      setTimeout(() => {
+        ws.send(JSON.stringify({ type: 'success', cookies: [{ name: 'li_at', value: 'dummy_cookie' }] }));
+      }, 2000);
+    });
+    ws.send(JSON.stringify({ type: 'status', message: 'Connected to headless browser proxy...' }));
+  });
+
+  server.listen(PORT, () => console.log(`[Scraper] Health & WS endpoint listening on port ${PORT}.`));
 
   // Schedule cron
   cron.schedule('0 */6 * * *', runScrapeCycle);
