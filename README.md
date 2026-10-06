@@ -114,3 +114,4 @@ This project is structured for easy deployment to cloud platforms (e.g., Render,
 * **Storage:** File uploads (resumes) use `multer`'s `memoryStorage` and upload streams to **Cloudinary**. This prevents data loss on ephemeral server environments where local disk storage resets on restart.
 * **Database:** Connect your production `MONGO_URI` in the server environment variables.
 * **CORS:** The server allows requests from `process.env.FRONTEND_URL`. Ensure you set this to your deployed frontend domain.
+# job-Radar
