@@ -20,13 +20,14 @@ This is a MERN stack (MongoDB, Express, React, Node.js) portfolio project built 
 
 ---
 
-## 🚧 Out of Scope (MVP Limitations) - *Now being tackled in Phase 7*
+## 🚀 Advanced Features (Phase 7 Completed)
 
-The following UI elements were initially explicitly **unwired/mocked** for the MVP cycle, but are now being implemented in Phase 7:
+The following features were initially excluded from the core MVP but have now been fully implemented and integrated:
 
-* **AutoApply (Simulated):** Real browser automation to submit to LinkedIn/Naukri is excluded due to ToS violation risks. We will simulate this flow via an internal tracker update.
-* **Cover Letter Generation:** The `CoverLetter.jsx` page is being wired up to generate basic templates.
-* **Settings & Preferences:** The `Settings.jsx` and `Preferences.jsx` pages are being connected to the backend user profile.
+* **Cover Letter Generation:** AI-driven generation of tailored cover letters using Gemini, mapped directly to specific job descriptions and user profiles.
+* **AutoApply (Simulated):** A simulated batch application flow. (Note: Real browser automation to submit to platforms like LinkedIn/Naukri remains intentionally excluded due to ToS violation risks).
+* **Settings & Preferences:** Full management of user profiles, job search preferences, and notification settings synced with the database.
+* **OAuth Integrations:** Social login (Google and GitHub) via Passport.js.
 
 ---
 

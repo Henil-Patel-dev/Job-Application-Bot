@@ -1,7 +1,7 @@
 const Job = require('../models/Job');
 const Resume = require('../models/Resume');
-const scraper = require('../utils/scraper');
 const { computeMatchScore } = require('../utils/score');
+
 
 exports.getJobs = async (req, res) => {
   try {
@@ -66,7 +66,8 @@ exports.getJobById = async (req, res) => {
     
     if (resume) {
       const { computeFinalScore } = require('../utils/score');
-      const finalResult = await computeFinalScore(resume, job);
+      const { evaluateSemanticMatch } = require('../adapters/geminiScorer');
+      const finalResult = await computeFinalScore(resume, job, evaluateSemanticMatch);
       matchScore = finalResult.score;
       if (finalResult.rationale) {
         scoreRationale = finalResult.rationale;

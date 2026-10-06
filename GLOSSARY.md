@@ -1,0 +1,12 @@
+# Glossary
+
+- **Adapter**: A module that implements a specific interface to interact with an external system or service (e.g., Gemini API), shielding the core domain logic from infrastructure details.
+- **Job Hash**: A `sha1(title + company + location)` fingerprint stored as a unique index on the `Job` collection. Used for deduplication across scrape cycles and across multiple source platforms. _Avoid_: job ID, external ID.
+- **Job Ingestion**: The responsibility boundary owned exclusively by the Scraper Service — fetching raw job data from external sources and upserting it into the shared MongoDB Job collection. No other service writes to the Job collection. _Avoid_: job sync, job fetch, job import.
+- **Lazy Enrichment**: The two-phase scraping pattern where a Scraper Adapter first collects a list of job stubs (title, company, location, link), then fetches each job's full description in a separate page load with a randomised delay between requests. _Avoid_: deep scrape, full scrape.
+- **Match Score**: An integer (0-100) representing how well a candidate's resume aligns with a job description. It is a composite of keyword matching and semantic evaluation.
+- **Scrape Cycle**: One scheduled execution of the scraper cron job — a single run that collects up to 25 jobs from a configured source and upserts them into MongoDB. Runs every 6 hours and immediately on server start.
+- **Scraper Adapter**: A specialisation of Adapter responsible for fetching raw job data from one external source (e.g., `linkedinAdapter.js`, `joobleAdapter.js`). Every Scraper Adapter returns the same shape: `{ title, company, location, description, sourceUrl, source, jobHash, scrapedAt }`. _Avoid_: scraper, crawler, spider.
+- **Scraper Service**: The standalone Node.js process in `/scraper-service/` that owns all Job Ingestion. Deployed independently on a separate Render account. Shares the Atlas MongoDB cluster with the main API but communicates with it only through the database — no inter-service HTTP. _Avoid_: scraper worker, scraper backend, scraping server.
+- **Semantic Scorer**: An adapter interface defined as an async function `(resumeText, jobDescription) => { score, rationale }` used to evaluate subjective fit using an LLM.
+- **Service**: A deep module (e.g., `autoApplyService.js`) that orchestrates core business workflows across multiple data models and adapters. It is decoupled from the HTTP transport layer so it can be invoked by controllers, CLI tools, or background jobs.

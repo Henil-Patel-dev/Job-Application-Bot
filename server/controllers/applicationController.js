@@ -2,6 +2,7 @@ const Application = require('../models/Application');
 const Job         = require('../models/Job');
 const Resume      = require('../models/Resume');
 const { computeFinalScore } = require('../utils/score');
+const { evaluateSemanticMatch } = require('../adapters/geminiScorer');
 
 exports.createApplication = async (req, res) => {
   try {
@@ -19,7 +20,7 @@ exports.createApplication = async (req, res) => {
     let scoreRationale = '';
     
     if (resume) {
-      const finalResult = await computeFinalScore(resume, job);
+      const finalResult = await computeFinalScore(resume, job, evaluateSemanticMatch);
       matchScore = finalResult.score;
       if (finalResult.rationale) {
         scoreRationale = finalResult.rationale;
@@ -117,51 +118,14 @@ Rules:
 
 exports.runAutoApply = async (req, res) => {
   try {
-    const User = require('../models/User');
-    const user = await User.findById(req.user.id);
-    if (!user || !user.autoApply || !user.autoApply.active) {
-      return res.status(400).json({ message: 'Auto apply is not active.' });
-    }
-
-    const { minMatchScore, maxPerDay } = user.autoApply;
-    
-    // Find jobs not yet applied to
-    const existingApps = await Application.find({ user: req.user.id }).select('job');
-    const appliedJobIds = existingApps.map(a => a.job);
-    
-    const jobs = await Job.find({ _id: { $nin: appliedJobIds } });
-    const resume = await Resume.findOne({ user: req.user.id });
-    const userSkills = resume && resume.skills ? resume.skills : [];
-    
-    let appliedCount = 0;
-    const { computeFinalScore } = require('../utils/score');
-    
-    for (const job of jobs) {
-      if (appliedCount >= maxPerDay) break;
-      
-      let score = 0;
-      let scoreRationale = '';
-      if (resume) {
-        const finalResult = await computeFinalScore(resume, job);
-        score = finalResult.score;
-        if (finalResult.rationale) {
-          scoreRationale = finalResult.rationale;
-        }
-      }
-      
-      if (score >= minMatchScore) {
-        await Application.create({
-          user: req.user.id,
-          job: job._id,
-          matchScore: score,
-          scoreRationale: scoreRationale
-        });
-        appliedCount++;
-      }
-    }
+    const { executeAutoApply } = require('../services/autoApplyService');
+    const { appliedCount } = await executeAutoApply(req.user.id);
     
     res.json({ message: `Successfully simulated auto-application to ${appliedCount} jobs.` });
   } catch (err) {
+    if (err.message === 'Auto apply is not active.') {
+      return res.status(400).json({ message: err.message });
+    }
     console.error("Auto Apply Error:", err);
     res.status(500).json({ message: 'Server error' });
   }
