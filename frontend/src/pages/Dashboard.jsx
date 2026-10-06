@@ -1,12 +1,12 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
-  BriefcaseBusiness,
-  Send,
-  MessageSquare,
+  Suitcase,
+  PaperPlaneRight,
+  Chats,
   Trophy,
   ArrowUpRight,
-} from "lucide-react";
+} from "@phosphor-icons/react";
 import { getJobs } from "../services/jobService";
 import { getMyApplications } from "../services/applicationService";
 
@@ -33,7 +33,7 @@ function StatCard({ title, value, change, icon: Icon, accentClasses, loading }) 
     >
       <div className="flex items-start justify-between gap-3">
         <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${accentClasses}`}>
-          <Icon size={19} strokeWidth={2} />
+          <Icon size={20} weight="fill" />
         </div>
         {loading ? (
           <Skeleton className="h-7 w-12 rounded-md" />
@@ -59,7 +59,7 @@ function MatchRing({ score, loading }) {
   const offset = circumference - (score / 100) * circumference;
 
   const ringColor =
-    score >= 70 ? "#16a34a" : score >= 40 ? "#b45309" : "#94a3b8";
+    score >= 70 ? "#4f46e5" : score >= 40 ? "#818cf8" : "#94a3b8";
   const label =
     score >= 70 ? "Strong match" : score >= 40 ? "Developing" : "Upload your resume";
 
@@ -97,8 +97,8 @@ function MatchRing({ score, loading }) {
       <span
         className="text-xs font-medium px-2.5 py-1 rounded-full"
         style={{
-          color: score >= 70 ? "#16a34a" : score >= 40 ? "#b45309" : "#94a3b8",
-          background: score >= 70 ? "#f0fdf4" : score >= 40 ? "#fffbeb" : "#f8fafc",
+          color: score >= 70 ? "#4338ca" : score >= 40 ? "#4f46e5" : "#64748b",
+          background: score >= 70 ? "#e0e7ff" : score >= 40 ? "#eef2ff" : "#f1f5f9",
         }}
       >
         {loading ? "..." : label}
@@ -212,21 +212,21 @@ export default function Dashboard() {
       title: "Jobs Matched",
       value: jobs.length,
       change: "From live scraper",
-      icon: BriefcaseBusiness,
+      icon: Suitcase,
       accentClasses: "bg-indigo-50 text-indigo-600",
     },
     {
       title: "Applications",
       value: applications.length,
       change: "Total submitted",
-      icon: Send,
+      icon: PaperPlaneRight,
       accentClasses: "bg-sky-50 text-sky-600",
     },
     {
       title: "In Review",
       value: applications.filter((a) => a.status === "in review").length,
       change: "Being reviewed",
-      icon: MessageSquare,
+      icon: Chats,
       accentClasses: "bg-amber-50 text-amber-600",
     },
     {
@@ -244,11 +244,11 @@ export default function Dashboard() {
       {/* ── Page header ── */}
       <section className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
-          <h1 className="text-2xl md:text-3xl font-bold text-slate-900 tracking-tight">
+          <h1 className="text-3xl font-bold text-slate-900 tracking-tight">
             Welcome back, {firstName}
           </h1>
-          <p className="text-slate-500 mt-1 text-sm">
-            Here's your job search at a glance.
+          <p className="text-slate-500 mt-1.5 text-sm">
+            Here's your autonomous job search at a glance.
           </p>
         </div>
         <Link
@@ -260,7 +260,7 @@ export default function Dashboard() {
             transition-colors
           "
         >
-          Browse all jobs <ArrowUpRight size={16} />
+          Browse all jobs <ArrowUpRight size={16} weight="bold" />
         </Link>
       </section>
 
@@ -288,7 +288,7 @@ export default function Dashboard() {
               to="/jobs"
               className="text-xs font-medium text-indigo-600 hover:text-indigo-800 flex items-center gap-1 transition-colors"
             >
-              View all <ArrowUpRight size={14} />
+              View all <ArrowUpRight size={14} weight="bold" />
             </Link>
           </div>
 

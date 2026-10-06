@@ -10,6 +10,8 @@ import {
   Settings,
   LogOut,
   X,
+  Folder,
+  Plug,
 } from "lucide-react";
 
 const menuItems = [
@@ -34,9 +36,19 @@ const menuItems = [
     icon: FileText,
   },
   {
+    name: "Vault",
+    path: "/vault",
+    icon: Folder,
+  },
+  {
     name: "Preferences",
     path: "/preferences",
     icon: SlidersHorizontal,
+  },
+  {
+    name: "Connections",
+    path: "/connections",
+    icon: Plug,
   },
   {
     name: "Auto Apply",

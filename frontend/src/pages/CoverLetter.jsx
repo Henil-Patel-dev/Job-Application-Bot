@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Copy, RefreshCw, Loader2 } from "lucide-react";
+import { Copy, ArrowsClockwise, Spinner } from "@phosphor-icons/react";
 import { getJobs } from "../services/jobService";
 import { generateCoverLetter } from "../services/applicationService";
 
@@ -55,7 +55,7 @@ export default function CoverLetter() {
               <select
                 value={selectedJob}
                 onChange={(e) => setSelectedJob(e.target.value)}
-                className="w-full border border-slate-200 rounded-xl p-3 mt-2 outline-none focus:border-blue-400"
+                className="w-full border border-slate-200 rounded-xl p-3 mt-2 outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400 transition-all"
               >
                 {jobs.map(job => (
                   <option key={job._id} value={job._id}>
@@ -71,7 +71,7 @@ export default function CoverLetter() {
             <select 
               value={tone}
               onChange={(e) => setTone(e.target.value)}
-              className="w-full border border-slate-200 rounded-xl p-3 mt-2 outline-none focus:border-blue-400"
+              className="w-full border border-slate-200 rounded-xl p-3 mt-2 outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400 transition-all"
             >
               <option value="Professional">Professional</option>
               <option value="Friendly">Friendly</option>
@@ -84,9 +84,9 @@ export default function CoverLetter() {
         <button 
           onClick={handleGenerate}
           disabled={loadingJobs || generating || !selectedJob}
-          className="w-full bg-blue-600 text-white py-3 rounded-xl font-medium mt-5 hover:bg-blue-700 transition disabled:opacity-70 flex justify-center items-center gap-2"
+          className="w-full bg-indigo-600 text-white py-3 rounded-xl font-medium mt-5 hover:bg-indigo-700 transition-all disabled:opacity-70 flex justify-center items-center gap-2"
         >
-          {generating ? <Loader2 className="animate-spin" size={20} /> : null}
+          {generating ? <Spinner className="animate-spin" size={20} /> : null}
           {generating ? "Generating..." : "Generate Cover Letter"}
         </button>
 
@@ -97,7 +97,7 @@ export default function CoverLetter() {
             onChange={(e) => setCoverLetter(e.target.value)}
             placeholder="Your generated cover letter will appear here..."
             rows="12"
-            className="w-full border border-slate-200 rounded-xl p-4 mt-2 outline-none leading-7 resize-none focus:border-blue-400"
+            className="w-full border border-slate-200 rounded-xl p-4 mt-2 outline-none leading-7 resize-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400 transition-all"
           />
         </div>
 
@@ -105,16 +105,16 @@ export default function CoverLetter() {
           <button 
             onClick={handleGenerate}
             disabled={generating || !selectedJob}
-            className="border border-slate-200 px-5 py-2.5 rounded-xl flex items-center gap-2 text-sm font-medium hover:bg-slate-50 transition disabled:opacity-50"
+            className="border border-slate-200 px-5 py-2.5 rounded-xl flex items-center gap-2 text-sm font-medium hover:bg-slate-50 transition disabled:opacity-50 text-slate-700"
           >
-            <RefreshCw size={16} /> Regenerate
+            <ArrowsClockwise size={16} weight="bold" /> Regenerate
           </button>
           <button 
             onClick={handleCopy}
             disabled={!coverLetter}
-            className="border border-slate-200 px-5 py-2.5 rounded-xl flex items-center gap-2 text-sm font-medium hover:bg-slate-50 transition disabled:opacity-50"
+            className="border border-slate-200 px-5 py-2.5 rounded-xl flex items-center gap-2 text-sm font-medium hover:bg-slate-50 transition disabled:opacity-50 text-slate-700"
           >
-            <Copy size={16} /> Copy
+            <Copy size={16} weight="bold" /> Copy
           </button>
         </div>
       </div>

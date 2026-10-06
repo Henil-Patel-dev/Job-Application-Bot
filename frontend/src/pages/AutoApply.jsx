@@ -1,8 +1,8 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Save, Play, Loader2, Link as LinkIcon, CheckCircle2, ClipboardCopy } from "lucide-react";
+import { FloppyDisk, Play, Spinner, Link as LinkIcon, CheckCircle, Copy, RocketLaunch } from "@phosphor-icons/react";
 import { getMyProfile, updateMyProfile } from "../services/userService";
-import { getAutoApplyQueue, applyToJob } from "../services/applicationService";
+import { getAutoApplyQueue, applyToJob, runAutoApply } from "../services/applicationService";
 import { Link } from "react-router-dom";
 
 export default function AutoApply() {
@@ -20,6 +20,7 @@ export default function AutoApply() {
   
   const [queueLoading, setQueueLoading] = useState(false);
   const [queue, setQueue] = useState([]);
+  const [runningAgent, setRunningAgent] = useState(false);
   
   const [selectedJob, setSelectedJob] = useState(null);
   const [applying, setApplying] = useState(false);
@@ -85,6 +86,21 @@ export default function AutoApply() {
       setQueueLoading(false);
     }
   };
+
+  const handleRunAgent = async () => {
+    if (!active) {
+      return alert("Please activate the autonomous agent and save before running.");
+    }
+    try {
+      setRunningAgent(true);
+      const res = await runAutoApply();
+      alert(res.message || "Auto-Apply Agent started successfully!");
+    } catch (err) {
+      alert("Failed to start agent: " + err.message);
+    } finally {
+      setRunningAgent(false);
+    }
+  };
   
   const handleCopy = (text) => {
     if (!text) return;
@@ -128,7 +144,7 @@ export default function AutoApply() {
               onChange={() => setActive(!active)}
               className="peer sr-only"
             />
-            <div className="w-12 h-7 bg-slate-300 rounded-full peer-checked:bg-blue-600 transition" />
+            <div className="w-12 h-7 bg-slate-300 rounded-full peer-checked:bg-indigo-600 transition" />
             <div className="absolute left-1 top-1 w-5 h-5 bg-white rounded-full transition peer-checked:translate-x-5" />
           </label>
           <span className={`text-sm font-semibold ${active ? "text-green-600" : "text-slate-400"}`}>
@@ -145,7 +161,7 @@ export default function AutoApply() {
               type="number"
               value={maxPerDay}
               onChange={(e) => setMaxPerDay(Number(e.target.value))}
-              className="w-full border border-slate-200 rounded-xl px-4 py-3 mt-2 outline-none focus:border-blue-400"
+              className="w-full border border-slate-200 rounded-xl px-4 py-3 mt-2 outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400"
             />
           </div>
           <div>
@@ -156,7 +172,7 @@ export default function AutoApply() {
               onChange={(e) => setMinMatchScore(Number(e.target.value))}
               min="50"
               max="100"
-              className="w-full border border-slate-200 rounded-xl px-4 py-3 mt-2 outline-none focus:border-blue-400"
+              className="w-full border border-slate-200 rounded-xl px-4 py-3 mt-2 outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400"
             />
           </div>
         </div>
@@ -165,41 +181,51 @@ export default function AutoApply() {
           <h3 className="text-sm font-semibold text-slate-700 mb-3">Application Preferences</h3>
           <div className="space-y-3">
             <label className="flex items-center gap-3 text-sm text-slate-600">
-              <input type="checkbox" checked={salaryPreference} onChange={(e) => setSalaryPreference(e.target.checked)} className="w-4 h-4 accent-blue-600" />
+              <input type="checkbox" checked={salaryPreference} onChange={(e) => setSalaryPreference(e.target.checked)} className="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-600" />
               Salary preference
             </label>
             <label className="flex items-center gap-3 text-sm text-slate-600">
-              <input type="checkbox" checked={locationPreference} onChange={(e) => setLocationPreference(e.target.checked)} className="w-4 h-4 accent-blue-600" />
+              <input type="checkbox" checked={locationPreference} onChange={(e) => setLocationPreference(e.target.checked)} className="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-600" />
               Location preference
             </label>
             <label className="flex items-center gap-3 text-sm text-slate-600">
-              <input type="checkbox" checked={generateCoverLetters} onChange={(e) => setGenerateCoverLetters(e.target.checked)} className="w-4 h-4 accent-blue-600" />
+              <input type="checkbox" checked={generateCoverLetters} onChange={(e) => setGenerateCoverLetters(e.target.checked)} className="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-600" />
               Generate cover letters
             </label>
             <label className="flex items-center gap-3 text-sm text-slate-600">
-              <input type="checkbox" checked={notifications} onChange={(e) => setNotifications(e.target.checked)} className="w-4 h-4 accent-blue-600" />
+              <input type="checkbox" checked={notifications} onChange={(e) => setNotifications(e.target.checked)} className="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-600" />
               Application notifications
             </label>
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row justify-between items-center mt-8 pt-6 border-t border-slate-100 gap-4">
-          <button
-            onClick={handleLoadQueue}
-            disabled={queueLoading || !active}
-            className="w-full sm:w-auto bg-green-100 text-green-700 px-6 py-3 rounded-xl flex items-center justify-center gap-2 font-medium hover:bg-green-200 transition disabled:opacity-50"
-          >
-            {queueLoading ? <Loader2 className="animate-spin" size={18} /> : <Play size={18} />}
-            Find Jobs for Me
-          </button>
+        <div className="flex flex-col md:flex-row justify-between items-center mt-8 pt-6 border-t border-slate-100 gap-4">
+          <div className="flex flex-col sm:flex-row gap-4 w-full md:w-auto">
+            <button
+              onClick={handleLoadQueue}
+              disabled={queueLoading || !active}
+              className="w-full sm:w-auto bg-green-100 text-green-700 px-6 py-3 rounded-xl flex items-center justify-center gap-2 font-medium hover:bg-green-200 transition disabled:opacity-50"
+            >
+              {queueLoading ? <Spinner className="animate-spin" size={18} /> : <Play size={18} weight="fill" />}
+              Find Jobs for Me
+            </button>
+            <button
+              onClick={handleRunAgent}
+              disabled={runningAgent || !active}
+              className="w-full sm:w-auto bg-slate-900 text-white px-6 py-3 rounded-xl flex items-center justify-center gap-2 font-medium hover:bg-slate-800 transition shadow-lg shadow-slate-900/20 disabled:opacity-50"
+            >
+              {runningAgent ? <Spinner className="animate-spin" size={18} /> : <RocketLaunch size={18} weight="fill" />}
+              Run Auto-Apply
+            </button>
+          </div>
 
           <button
             onClick={handleSave}
             disabled={saving}
-            className="w-full sm:w-auto bg-blue-600 text-white px-6 py-3 rounded-xl flex items-center justify-center gap-2 font-medium hover:bg-blue-700 transition disabled:opacity-70"
+            className="w-full md:w-auto bg-indigo-600 text-white px-6 py-3 rounded-xl flex items-center justify-center gap-2 font-medium hover:bg-indigo-700 transition disabled:opacity-70"
           >
-            {saving ? <Loader2 className="animate-spin" size={18} /> : <Save size={18} />}
-            Save Automation Settings
+            {saving ? <Spinner className="animate-spin" size={18} /> : <FloppyDisk size={18} weight="fill" />}
+            Save Settings
           </button>
         </div>
       </div>
@@ -228,7 +254,7 @@ export default function AutoApply() {
                       linkedin: 'https://linkedin.com/in/example'
                     });
                   }}
-                  className="px-5 py-2.5 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-xl font-medium transition"
+                  className="px-5 py-2.5 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 rounded-xl font-medium transition"
                 >
                   Review & Apply
                 </button>
@@ -270,29 +296,29 @@ export default function AutoApply() {
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-slate-500 uppercase">Full Name</label>
                   <div className="flex gap-2">
-                    <input value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} className="w-full border rounded-lg px-3 py-2 bg-slate-50 text-sm focus:border-blue-400 outline-none" />
-                    <button onClick={() => handleCopy(formData.name)} className="p-2 border rounded-lg hover:bg-slate-100"><ClipboardCopy size={16}/></button>
+                    <input value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} className="w-full border rounded-lg px-3 py-2 bg-slate-50 text-sm focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400 outline-none" />
+                    <button onClick={() => handleCopy(formData.name)} className="p-2 border rounded-lg hover:bg-slate-100 text-slate-500"><Copy size={18} weight="bold"/></button>
                   </div>
                 </div>
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-slate-500 uppercase">Email</label>
                   <div className="flex gap-2">
-                    <input value={formData.email} onChange={(e) => setFormData({...formData, email: e.target.value})} className="w-full border rounded-lg px-3 py-2 bg-slate-50 text-sm focus:border-blue-400 outline-none" />
-                    <button onClick={() => handleCopy(formData.email)} className="p-2 border rounded-lg hover:bg-slate-100"><ClipboardCopy size={16}/></button>
+                    <input value={formData.email} onChange={(e) => setFormData({...formData, email: e.target.value})} className="w-full border rounded-lg px-3 py-2 bg-slate-50 text-sm focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400 outline-none" />
+                    <button onClick={() => handleCopy(formData.email)} className="p-2 border rounded-lg hover:bg-slate-100 text-slate-500"><Copy size={18} weight="bold"/></button>
                   </div>
                 </div>
                 <div className="space-y-1 md:col-span-2">
                   <label className="text-xs font-bold text-slate-500 uppercase">Phone</label>
                   <div className="flex gap-2">
-                    <input value={formData.phone} onChange={(e) => setFormData({...formData, phone: e.target.value})} className="w-full border rounded-lg px-3 py-2 bg-slate-50 text-sm focus:border-blue-400 outline-none" />
-                    <button onClick={() => handleCopy(formData.phone)} className="p-2 border rounded-lg hover:bg-slate-100"><ClipboardCopy size={16}/></button>
+                    <input value={formData.phone} onChange={(e) => setFormData({...formData, phone: e.target.value})} className="w-full border rounded-lg px-3 py-2 bg-slate-50 text-sm focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400 outline-none" />
+                    <button onClick={() => handleCopy(formData.phone)} className="p-2 border rounded-lg hover:bg-slate-100 text-slate-500"><Copy size={18} weight="bold"/></button>
                   </div>
                 </div>
                 <div className="space-y-1 md:col-span-2">
                   <label className="text-xs font-bold text-slate-500 uppercase">LinkedIn / Portfolio</label>
                   <div className="flex gap-2">
-                    <input value={formData.linkedin} onChange={(e) => setFormData({...formData, linkedin: e.target.value})} className="w-full border rounded-lg px-3 py-2 bg-slate-50 text-sm focus:border-blue-400 outline-none" />
-                    <button onClick={() => handleCopy(formData.linkedin)} className="p-2 border rounded-lg hover:bg-slate-100"><ClipboardCopy size={16}/></button>
+                    <input value={formData.linkedin} onChange={(e) => setFormData({...formData, linkedin: e.target.value})} className="w-full border rounded-lg px-3 py-2 bg-slate-50 text-sm focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400 outline-none" />
+                    <button onClick={() => handleCopy(formData.linkedin)} className="p-2 border rounded-lg hover:bg-slate-100 text-slate-500"><Copy size={18} weight="bold"/></button>
                   </div>
                 </div>
               </div>
@@ -302,8 +328,8 @@ export default function AutoApply() {
                   <h4 className="font-semibold text-sm">Cover Letter Generator</h4>
                   <p className="text-xs text-slate-500">Go to the AI Cover Letter tool to draft a letter for this specific job.</p>
                 </div>
-                <Link to="/cover-letter" className="text-blue-600 font-medium text-sm flex items-center gap-1 hover:underline">
-                  <LinkIcon size={14}/> Open Generator
+                <Link to="/cover-letter" className="text-indigo-600 font-medium text-sm flex items-center gap-1 hover:underline">
+                  <LinkIcon size={16} weight="bold"/> Open Generator
                 </Link>
               </div>
             </div>
@@ -320,7 +346,7 @@ export default function AutoApply() {
                 disabled={applying}
                 className="px-5 py-2.5 rounded-xl font-medium bg-green-600 text-white hover:bg-green-700 transition flex items-center gap-2 disabled:opacity-70"
               >
-                {applying ? <Loader2 className="animate-spin" size={18}/> : <CheckCircle2 size={18}/>}
+                {applying ? <Spinner className="animate-spin" size={18}/> : <CheckCircle size={20} weight="fill"/>}
                 Mark as Applied
               </button>
             </div>

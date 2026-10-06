@@ -2,16 +2,26 @@ import { useState, useEffect } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import {
   ArrowRight,
-  Check,
-  ChevronDown,
+  CheckCircle,
   Eye,
-  EyeOff,
-  Github,
-  Lock,
-  Mail,
-  Menu,
+  EyeClosed,
+  GithubLogo,
+  LockKey,
+  EnvelopeSimple,
+  List,
   X,
-} from "lucide-react";
+  GoogleLogo,
+  Sparkle,
+  Target,
+  Clock,
+  Kanban,
+  Lightning,
+  PaperPlaneRight,
+  UserCirclePlus,
+  FileArrowUp,
+  MagicWand,
+  Robot
+} from "@phosphor-icons/react";
 
 export default function LandingPage() {
   const [showLogin, setShowLogin] = useState(false);
@@ -86,673 +96,395 @@ export default function LandingPage() {
   };
 
   return (
-    <>
-      {/* ================= NAVBAR ================= */}
-      <nav className="navbar">
-        <div className="nav-container">
-          <Link to="/" className="logo">
-            <div className="logo-icon">✓</div>
-            <span>AutoApply Job</span>
+    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans selection:bg-indigo-100 selection:text-indigo-900">
+      {/* NAVBAR */}
+      <nav className="sticky top-0 z-50 w-full bg-white/80 backdrop-blur-md border-b border-slate-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+          <Link to="/" className="flex items-center gap-2 group">
+            <div className="w-8 h-8 bg-indigo-600 text-white flex items-center justify-center rounded-lg shadow-sm group-hover:bg-indigo-700 transition-colors">
+              <Robot weight="fill" size={20} />
+            </div>
+            <span className="font-bold text-lg tracking-tight text-slate-900">AutoApply</span>
           </Link>
 
-          <div className="desktop-nav">
-            <a href="#benefits">Benefits</a>
-            <a href="#how-it-works">How It Works</a>
-            <a href="#about">About</a>
+          <div className="hidden md:flex items-center gap-8">
+            <a href="#benefits" className="text-sm font-medium text-slate-500 hover:text-slate-900 transition-colors">Benefits</a>
+            <a href="#how-it-works" className="text-sm font-medium text-slate-500 hover:text-slate-900 transition-colors">How It Works</a>
+            <a href="#about" className="text-sm font-medium text-slate-500 hover:text-slate-900 transition-colors">About</a>
           </div>
 
-          <div className="nav-actions">
-            <button
-              className="login-link"
-              onClick={openLogin}
-            >
-              Login
+          <div className="hidden md:flex items-center gap-4">
+            <button onClick={openLogin} className="text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors px-3 py-2">
+              Sign in
             </button>
-
-            <Link to="/register" className="nav-button">
+            <Link to="/register" className="inline-flex items-center justify-center h-9 px-4 rounded-lg bg-indigo-600 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">
               Get Started
             </Link>
           </div>
 
-          <button
-            className="mobile-menu-button"
-            onClick={() => setMobileMenu(!mobileMenu)}
-          >
-            {mobileMenu ? <X size={24} /> : <Menu size={24} />}
+          <button className="md:hidden p-2 text-slate-600" onClick={() => setMobileMenu(!mobileMenu)}>
+            {mobileMenu ? <X size={24} /> : <List size={24} />}
           </button>
         </div>
-
+        
+        {/* Mobile Menu */}
         {mobileMenu && (
-          <div className="mobile-menu">
-            <a
-              href="#benefits"
-              onClick={() => setMobileMenu(false)}
-            >
-              Benefits
-            </a>
-
-            <a
-              href="#how-it-works"
-              onClick={() => setMobileMenu(false)}
-            >
-              How It Works
-            </a>
-
-            <a
-              href="#about"
-              onClick={() => setMobileMenu(false)}
-            >
-              About
-            </a>
-
-            <button
-              className="mobile-login-button"
-              onClick={openLogin}
-            >
-              Login
-            </button>
-
-            <Link
-              to="/register"
-              className="mobile-get-started"
-              onClick={() => setMobileMenu(false)}
-            >
-              Get Started
-            </Link>
+          <div className="md:hidden absolute top-16 left-0 w-full bg-white border-b border-slate-200 shadow-lg px-4 py-4 flex flex-col gap-4">
+            <a href="#benefits" onClick={() => setMobileMenu(false)} className="text-slate-600 font-medium p-2 hover:bg-slate-50 rounded-lg">Benefits</a>
+            <a href="#how-it-works" onClick={() => setMobileMenu(false)} className="text-slate-600 font-medium p-2 hover:bg-slate-50 rounded-lg">How It Works</a>
+            <button onClick={openLogin} className="text-left text-slate-600 font-medium p-2 hover:bg-slate-50 rounded-lg">Sign in</button>
+            <Link to="/register" className="inline-flex items-center justify-center h-10 w-full rounded-lg bg-indigo-600 text-white font-semibold">Get Started</Link>
           </div>
         )}
       </nav>
 
-      {/* ================= HERO ================= */}
-      <section className="hero">
-        <div className="hero-container">
-          <div className="hero-content fade-up">
-            <div className="hero-badge">
-              <span>✦</span>
-              AI-Powered Job Search
-            </div>
-
-            <h1>
-              Your AI Assistant for
-              <br />
-              <span>Automatic Job Applications</span>
-            </h1>
-
-            <p className="hero-description">
-              Stop spending hours searching and applying for jobs.
-              AutoApply Job finds matching opportunities and applies
-              for you automatically.
-            </p>
-
-            <div className="hero-buttons">
-              <Link to="/register" className="primary-button">
-                Start Applying
-                <ArrowRight size={18} />
-              </Link>
-
-              <a href="#how-it-works" className="secondary-button">
-                How It Works
-              </a>
-            </div>
-
-            <div className="hero-points">
-              <div>
-                <Check size={17} />
-                AI Job Matching
+      {/* HERO SECTION */}
+      <section className="relative pt-24 pb-32 overflow-hidden">
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-indigo-100/50 via-slate-50 to-slate-50 -z-10" />
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
+          <div className="grid lg:grid-cols-2 gap-12 lg:gap-8 items-center">
+            
+            <div className="max-w-2xl">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-700 text-sm font-medium mb-6">
+                <Sparkle weight="fill" className="text-indigo-500" />
+                <span>AI-Powered Job Search</span>
               </div>
-
-              <div>
-                <Check size={17} />
-                Automatic Applications
+              
+              <h1 className="text-5xl sm:text-6xl font-extrabold text-slate-900 tracking-tight leading-[1.1] mb-6">
+                The smart way to <br />
+                <span className="text-indigo-600">land your next job.</span>
+              </h1>
+              
+              <p className="text-lg text-slate-600 mb-8 leading-relaxed max-w-lg">
+                Stop wasting hours on endless job boards and repetitive forms. AutoApply finds the perfect roles and handles the applications for you.
+              </p>
+              
+              <div className="flex flex-col sm:flex-row gap-4 mb-10">
+                <Link to="/register" className="inline-flex items-center justify-center h-12 px-6 rounded-xl bg-indigo-600 text-base font-semibold text-white shadow-sm hover:bg-indigo-500 hover:-translate-y-0.5 transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 gap-2">
+                  Start Applying Free
+                  <ArrowRight weight="bold" />
+                </Link>
+                <a href="#how-it-works" className="inline-flex items-center justify-center h-12 px-6 rounded-xl bg-white border border-slate-200 text-base font-semibold text-slate-700 shadow-sm hover:bg-slate-50 transition-all">
+                  See how it works
+                </a>
               </div>
-
-              <div>
-                <Check size={17} />
-                Save Hours Every Week
+              
+              <div className="flex items-center gap-6 text-sm font-medium text-slate-500">
+                <span className="flex items-center gap-2"><CheckCircle weight="fill" className="text-indigo-500" size={18} /> No credit card required</span>
+                <span className="flex items-center gap-2"><CheckCircle weight="fill" className="text-indigo-500" size={18} /> Cancel anytime</span>
               </div>
             </div>
-          </div>
 
-          {/* Dashboard Preview */}
-          <div className="hero-preview fade-up delay-2">
-            <div className="preview-window">
-              <div className="preview-header">
-                <div className="preview-dots">
-                  <span></span>
-                  <span></span>
-                  <span></span>
-                </div>
-
-                <div className="preview-title">
-                  AutoApply Dashboard
-                </div>
-              </div>
-
-              <div className="preview-body">
-                <div className="preview-sidebar">
-                  <div className="preview-logo">
-                    <div>✓</div>
-                    <span>AutoApply</span>
-                  </div>
-
-                  <div className="sidebar-line active"></div>
-                  <div className="sidebar-line"></div>
-                  <div className="sidebar-line"></div>
-                  <div className="sidebar-line"></div>
-                  <div className="sidebar-line"></div>
-                </div>
-
-                <div className="preview-main">
-                  <div className="preview-welcome">
-                    <div>
-                      <small>Good morning</small>
-                      <h3>Find your next opportunity</h3>
-                    </div>
-
-                    <div className="preview-avatar">
-                      JD
+            {/* Premium UI Mockup */}
+            <div className="relative mx-auto w-full max-w-lg lg:max-w-none">
+              <div className="relative rounded-2xl bg-white/50 backdrop-blur-xl border border-white/60 shadow-[0_8px_32px_rgba(0,0,0,0.04)] ring-1 ring-slate-900/5 p-2 overflow-hidden">
+                <div className="rounded-xl border border-slate-100 bg-white overflow-hidden shadow-sm">
+                  {/* Mockup Header */}
+                  <div className="h-10 border-b border-slate-100 flex items-center px-4 gap-2 bg-slate-50/50">
+                    <div className="flex gap-1.5">
+                      <div className="w-2.5 h-2.5 rounded-full bg-slate-200"></div>
+                      <div className="w-2.5 h-2.5 rounded-full bg-slate-200"></div>
+                      <div className="w-2.5 h-2.5 rounded-full bg-slate-200"></div>
                     </div>
                   </div>
-
-                  <div className="preview-stats">
-                    <div className="preview-stat">
-                      <small>Jobs Found</small>
-                      <strong>248</strong>
+                  {/* Mockup Body */}
+                  <div className="flex h-[360px]">
+                    <div className="w-40 border-r border-slate-100 bg-slate-50/50 p-4 flex flex-col gap-2">
+                      <div className="h-6 w-24 bg-slate-200 rounded animate-pulse mb-4"></div>
+                      <div className="h-8 bg-indigo-50 rounded-lg"></div>
+                      <div className="h-8 bg-slate-100/50 rounded-lg"></div>
+                      <div className="h-8 bg-slate-100/50 rounded-lg"></div>
                     </div>
-
-                    <div className="preview-stat">
-                      <small>Applications</small>
-                      <strong>86</strong>
+                    <div className="flex-1 p-6">
+                      <div className="h-4 w-32 bg-slate-200 rounded animate-pulse mb-6"></div>
+                      <div className="grid grid-cols-3 gap-3 mb-8">
+                        <div className="h-20 border border-slate-100 rounded-xl p-3 shadow-sm">
+                          <div className="h-3 w-12 bg-slate-200 rounded mb-3"></div>
+                          <div className="h-6 w-8 bg-indigo-100 rounded"></div>
+                        </div>
+                        <div className="h-20 border border-slate-100 rounded-xl p-3 shadow-sm">
+                          <div className="h-3 w-12 bg-slate-200 rounded mb-3"></div>
+                          <div className="h-6 w-8 bg-emerald-100 rounded"></div>
+                        </div>
+                        <div className="h-20 border border-slate-100 rounded-xl p-3 shadow-sm">
+                          <div className="h-3 w-12 bg-slate-200 rounded mb-3"></div>
+                          <div className="h-6 w-8 bg-amber-100 rounded"></div>
+                        </div>
+                      </div>
+                      <div className="space-y-3">
+                        <div className="h-14 border border-slate-100 rounded-xl flex items-center px-4 gap-4 shadow-sm">
+                          <div className="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center"><Robot weight="fill" className="text-indigo-500" /></div>
+                          <div className="flex-1 space-y-2">
+                            <div className="h-2.5 w-24 bg-slate-200 rounded"></div>
+                            <div className="h-2 w-16 bg-slate-100 rounded"></div>
+                          </div>
+                          <div className="h-5 w-12 bg-emerald-50 rounded-full border border-emerald-100"></div>
+                        </div>
+                        <div className="h-14 border border-slate-100 rounded-xl flex items-center px-4 gap-4 shadow-sm">
+                          <div className="w-8 h-8 rounded-lg bg-slate-50 flex items-center justify-center"><Robot weight="fill" className="text-slate-400" /></div>
+                          <div className="flex-1 space-y-2">
+                            <div className="h-2.5 w-20 bg-slate-200 rounded"></div>
+                            <div className="h-2 w-14 bg-slate-100 rounded"></div>
+                          </div>
+                          <div className="h-5 w-12 bg-emerald-50 rounded-full border border-emerald-100"></div>
+                        </div>
+                      </div>
                     </div>
-
-                    <div className="preview-stat">
-                      <small>Interviews</small>
-                      <strong>12</strong>
-                    </div>
-                  </div>
-
-                  <div className="preview-job-header">
-                    <strong>Recommended Jobs</strong>
-                    <span>View all</span>
-                  </div>
-
-                  <div className="preview-job">
-                    <div className="job-icon">G</div>
-
-                    <div className="job-info">
-                      <strong>Software Developer</strong>
-                      <small>Google · Remote</small>
-                    </div>
-
-                    <div className="match">96%</div>
-                  </div>
-
-                  <div className="preview-job">
-                    <div className="job-icon second">M</div>
-
-                    <div className="job-info">
-                      <strong>Full Stack Developer</strong>
-                      <small>Microsoft · Hyderabad</small>
-                    </div>
-
-                    <div className="match">92%</div>
                   </div>
                 </div>
               </div>
-            </div>
-
-            <div className="floating-card floating-card-one">
-              <Check size={18} />
-              <div>
-                <strong>Application Sent</strong>
-                <small>Software Developer</small>
+              
+              {/* Floating element 1 */}
+              <div className="absolute -left-6 -bottom-6 bg-white p-4 rounded-2xl shadow-[0_12px_24px_rgba(0,0,0,0.08)] border border-slate-100 flex items-center gap-4 animate-[bounce_4s_infinite]">
+                <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                  <CheckCircle weight="fill" size={24} />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-slate-900">Application Sent</p>
+                  <p className="text-xs text-slate-500 font-medium">Software Engineer • Stripe</p>
+                </div>
               </div>
             </div>
+            
+          </div>
+        </div>
+      </section>
 
-            <div className="floating-card floating-card-two">
-              <strong>96%</strong>
-              <span>Match Score</span>
+      {/* BENEFITS */}
+      <section id="benefits" className="py-24 bg-white border-y border-slate-100">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center max-w-2xl mx-auto mb-16">
+            <h2 className="text-sm font-bold tracking-widest text-indigo-600 uppercase mb-3">Why AutoApply</h2>
+            <p className="text-3xl md:text-4xl font-extrabold text-slate-900 mb-4 tracking-tight">Your job search, on autopilot.</p>
+            <p className="text-lg text-slate-600">Let our AI agents handle the repetitive work while you focus on preparing for your dream career.</p>
+          </div>
+          
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8">
+            <div className="bg-slate-50 rounded-2xl p-6 border border-slate-100">
+              <div className="w-12 h-12 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center mb-6">
+                <Target size={24} weight="fill" />
+              </div>
+              <h3 className="text-lg font-bold text-slate-900 mb-2">Smart Matching</h3>
+              <p className="text-slate-600 text-sm leading-relaxed">AI analyzes your resume and preferences to find jobs that actually match your unique skills and goals.</p>
+            </div>
+            <div className="bg-slate-50 rounded-2xl p-6 border border-slate-100">
+              <div className="w-12 h-12 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center mb-6">
+                <Lightning size={24} weight="fill" />
+              </div>
+              <h3 className="text-lg font-bold text-slate-900 mb-2">Automated Applying</h3>
+              <p className="text-slate-600 text-sm leading-relaxed">Instantly apply to suitable jobs as soon as they are posted, so you never miss another opportunity.</p>
+            </div>
+            <div className="bg-slate-50 rounded-2xl p-6 border border-slate-100">
+              <div className="w-12 h-12 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center mb-6">
+                <Clock size={24} weight="fill" />
+              </div>
+              <h3 className="text-lg font-bold text-slate-900 mb-2">Save Hours</h3>
+              <p className="text-slate-600 text-sm leading-relaxed">Stop spending hours every day searching job boards and manually filling out repetitive forms.</p>
+            </div>
+            <div className="bg-slate-50 rounded-2xl p-6 border border-slate-100">
+              <div className="w-12 h-12 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center mb-6">
+                <Kanban size={24} weight="fill" />
+              </div>
+              <h3 className="text-lg font-bold text-slate-900 mb-2">Track Everything</h3>
+              <p className="text-slate-600 text-sm leading-relaxed">Keep all your applications, interviews, and progress neatly organized in one central dashboard.</p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* ================= BENEFITS ================= */}
-      <section
-        id="benefits"
-        className="benefits-section"
-      >
-        <div className="section-container">
-          <div className="section-heading">
-            <div className="section-label">WHY AUTOAPPLY JOB</div>
-
-            <h2>
-              Your job search,
-              <br />
-              <span>on autopilot.</span>
-            </h2>
-
-            <p>
-              Let AI handle the repetitive work while you focus
-              on preparing for your dream career.
-            </p>
+      {/* HOW IT WORKS */}
+      <section id="how-it-works" className="py-24 bg-slate-50">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center max-w-2xl mx-auto mb-16">
+            <h2 className="text-sm font-bold tracking-widest text-indigo-600 uppercase mb-3">How It Works</h2>
+            <p className="text-3xl md:text-4xl font-extrabold text-slate-900 mb-4 tracking-tight">From resume to interview.</p>
+            <p className="text-lg text-slate-600">Set it up once and let AutoApply handle the repetitive parts of your job search.</p>
           </div>
-
-          <div className="benefits-grid">
-            <div className="benefit-card">
-              <div className="benefit-icon">✦</div>
-              <h3>AI Job Matching</h3>
-              <p>
-                AI analyzes your resume and preferences to find
-                jobs that actually match your skills and goals.
-              </p>
-            </div>
-
-            <div className="benefit-card">
-              <div className="benefit-icon">↗</div>
-              <h3>Automatic Applications</h3>
-              <p>
-                Automatically apply to suitable jobs so you
-                never miss another opportunity.
-              </p>
-            </div>
-
-            <div className="benefit-card">
-              <div className="benefit-icon">◷</div>
-              <h3>Save Your Time</h3>
-              <p>
-                Stop spending hours every day searching job
-                boards and filling application forms.
-              </p>
-            </div>
-
-            <div className="benefit-card">
-              <div className="benefit-icon">▣</div>
-              <h3>Application Tracking</h3>
-              <p>
-                Keep all your applications, interviews and job
-                progress organized in one dashboard.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ================= HOW IT WORKS ================= */}
-      <section
-        id="how-it-works"
-        className="how-section"
-      >
-        <div className="section-container">
-          <div className="section-heading">
-            <div className="section-label">
-              HOW IT WORKS
-            </div>
-
-            <h2>
-              From resume to
-              <br />
-              <span>job interview.</span>
-            </h2>
-
-            <p>
-              Set it up once and let AutoApply Job handle the
-              repetitive parts of your job search.
-            </p>
-          </div>
-
-          <div className="steps-grid">
-            <div className="step-card">
-              <div className="step-number">01</div>
-              <div className="step-icon">◉</div>
-              <h3>Create Your Profile</h3>
-              <p>
-                Add your skills, experience, preferred location,
-                salary and job preferences.
-              </p>
-            </div>
-
-            <div className="step-card">
-              <div className="step-number">02</div>
-              <div className="step-icon">↑</div>
-              <h3>Upload Your Resume</h3>
-              <p>
-                Upload your latest resume and let AI understand
-                your skills and experience.
-              </p>
-            </div>
-
-            <div className="step-card">
-              <div className="step-number">03</div>
-              <div className="step-icon">✦</div>
-              <h3>AI Finds Jobs</h3>
-              <p>
-                Our AI continuously finds and ranks jobs based
-                on your preferences.
-              </p>
-            </div>
-
-            <div className="step-card">
-              <div className="step-number">04</div>
-              <div className="step-icon">✓</div>
-              <h3>Auto Apply</h3>
-              <p>
-                AutoApply Job applies to matching opportunities
-                automatically on your behalf.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ================= ABOUT ================= */}
-      <section
-        id="about"
-        className="about-section"
-      >
-        <div className="about-container">
-          <div className="about-content">
-            <div className="section-label">
-              ABOUT AUTOAPPLY JOB
-            </div>
-
-            <h2>
-              Job hunting should be
-              <br />
-              <span>simple.</span>
-            </h2>
-
-            <p>
-              AutoApply Job is built to remove the most
-              frustrating part of job hunting — repeatedly
-              searching for jobs and filling out applications.
-            </p>
-
-            <div className="about-checks">
-              <div>
-                <Check size={18} />
-                Smart job recommendations
-              </div>
-
-              <div>
-                <Check size={18} />
-                Personalized applications
-              </div>
-
-              <div>
-                <Check size={18} />
-                Centralized application tracking
-              </div>
-
-              <div>
-                <Check size={18} />
-                AI-powered automation
+          
+          <div className="grid md:grid-cols-4 gap-8">
+            <div className="relative">
+              <div className="hidden md:block absolute top-6 left-1/2 w-full h-[2px] bg-slate-200"></div>
+              <div className="relative z-10 w-12 h-12 rounded-full bg-white border-4 border-slate-50 shadow-sm flex items-center justify-center text-indigo-600 font-bold mb-6 mx-auto">1</div>
+              <div className="text-center">
+                <div className="w-12 h-12 mx-auto rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-4">
+                  <UserCirclePlus size={24} weight="fill" />
+                </div>
+                <h3 className="text-base font-bold text-slate-900 mb-2">Create Profile</h3>
+                <p className="text-sm text-slate-600">Add your skills, location, and job preferences.</p>
               </div>
             </div>
-          </div>
-
-          <div className="about-card">
-            <div className="about-card-icon">
-              ✦
+            <div className="relative">
+              <div className="hidden md:block absolute top-6 left-1/2 w-full h-[2px] bg-slate-200"></div>
+              <div className="relative z-10 w-12 h-12 rounded-full bg-white border-4 border-slate-50 shadow-sm flex items-center justify-center text-indigo-600 font-bold mb-6 mx-auto">2</div>
+              <div className="text-center">
+                <div className="w-12 h-12 mx-auto rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-4">
+                  <FileArrowUp size={24} weight="fill" />
+                </div>
+                <h3 className="text-base font-bold text-slate-900 mb-2">Upload Resume</h3>
+                <p className="text-sm text-slate-600">Give us your latest CV so our AI can read it.</p>
+              </div>
             </div>
-
-            <h3>
-              Built for modern
-              <br />
-              job seekers.
-            </h3>
-
-            <p>
-              Spend less time applying and more time preparing
-              for the opportunities that matter.
-            </p>
-
-            <div className="about-mini-stats">
-              <div>
-                <strong>24/7</strong>
-                <span>Job Search</span>
+            <div className="relative">
+              <div className="hidden md:block absolute top-6 left-1/2 w-full h-[2px] bg-slate-200"></div>
+              <div className="relative z-10 w-12 h-12 rounded-full bg-white border-4 border-slate-50 shadow-sm flex items-center justify-center text-indigo-600 font-bold mb-6 mx-auto">3</div>
+              <div className="text-center">
+                <div className="w-12 h-12 mx-auto rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-4">
+                  <MagicWand size={24} weight="fill" />
+                </div>
+                <h3 className="text-base font-bold text-slate-900 mb-2">AI Finds Jobs</h3>
+                <p className="text-sm text-slate-600">Our engine continuously finds and ranks open roles.</p>
               </div>
-
-              <div>
-                <strong>AI</strong>
-                <span>Powered</span>
-              </div>
-
-              <div>
-                <strong>1</strong>
-                <span>Dashboard</span>
+            </div>
+            <div className="relative">
+              <div className="relative z-10 w-12 h-12 rounded-full bg-white border-4 border-slate-50 shadow-sm flex items-center justify-center text-indigo-600 font-bold mb-6 mx-auto">4</div>
+              <div className="text-center">
+                <div className="w-12 h-12 mx-auto rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-4">
+                  <PaperPlaneRight size={24} weight="fill" />
+                </div>
+                <h3 className="text-base font-bold text-slate-900 mb-2">Auto Apply</h3>
+                <p className="text-sm text-slate-600">We securely submit applications on your behalf.</p>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* ================= CTA ================= */}
-      <section className="cta-section">
-        <div className="cta-container">
-          <div className="cta-label">
-            READY TO START?
-          </div>
-
-          <h2>
-            Let AI do the job
-            <br />
-            searching for you.
-          </h2>
-
-          <p>
-            Create your profile, upload your resume and let
-            AutoApply Job find your next opportunity.
-          </p>
-
-          <Link to="/register" className="cta-button">
-            Get Started Free
-            <ArrowRight size={18} />
-          </Link>
-        </div>
-      </section>
-
-      {/* ================= FOOTER ================= */}
-      <footer className="footer">
-        <div className="footer-container">
-          <div className="footer-brand">
-            <Link to="/" className="footer-logo">
-              <div className="logo-icon">✓</div>
-              <span>AutoApply Job</span>
+      {/* CTA SECTION */}
+      <section className="py-24 bg-white">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+          <div className="bg-indigo-600 rounded-3xl p-10 sm:p-16 text-center text-white shadow-[0_20px_40px_rgba(79,70,229,0.2)]">
+            <h2 className="text-3xl sm:text-4xl font-extrabold mb-4 tracking-tight">Ready to let AI do the heavy lifting?</h2>
+            <p className="text-indigo-100 text-lg mb-8 max-w-2xl mx-auto">Join thousands of job seekers landing interviews faster and with zero stress using our automated platform.</p>
+            <Link to="/register" className="inline-flex items-center justify-center h-14 px-8 rounded-xl bg-white text-indigo-600 font-bold text-lg shadow-sm hover:bg-slate-50 hover:scale-105 transition-all">
+              Get Started for Free
             </Link>
-
-            <p>
-              Your AI-powered assistant for automatic job
-              applications.
-            </p>
-          </div>
-
-          <div className="footer-links">
-            <a href="#benefits">Benefits</a>
-            <a href="#how-it-works">How It Works</a>
-            <a href="#about">About</a>
-            <Link to="/register">Get Started</Link>
           </div>
         </div>
+      </section>
 
-        <div className="footer-bottom">
-          <span>
-            © 2026 AutoApply Job. All rights reserved.
-          </span>
+      {/* FOOTER */}
+      <footer className="bg-slate-900 text-slate-400 py-12">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col md:flex-row justify-between items-center gap-6 mb-8 border-b border-slate-800 pb-8">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 bg-indigo-500 text-white flex items-center justify-center rounded-lg">
+                <Robot weight="fill" size={20} />
+              </div>
+              <span className="font-bold text-lg text-white">AutoApply</span>
+            </div>
+            <div className="flex gap-6">
+              <a href="#benefits" className="hover:text-white transition-colors">Benefits</a>
+              <a href="#how-it-works" className="hover:text-white transition-colors">How it works</a>
+              <Link to="/register" className="hover:text-white transition-colors">Register</Link>
+            </div>
+          </div>
+          <div className="flex justify-between items-center text-sm">
+            <p>© {new Date().getFullYear()} AutoApply. All rights reserved.</p>
+            <div className="flex gap-4">
+              <a href="#" className="hover:text-white transition-colors">Privacy</a>
+              <a href="#" className="hover:text-white transition-colors">Terms</a>
+            </div>
+          </div>
         </div>
       </footer>
 
-      {/* =====================================================
-          LOGIN MODAL
-      ===================================================== */}
-
+      {/* LOGIN MODAL OVERLAY */}
       {showLogin && (
-        <div
-          className="login-modal-overlay"
-          onClick={closeLogin}
-        >
-          <div
-            className="login-modal"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Close */}
-            <button
-              className="login-modal-close"
-              onClick={closeLogin}
-            >
-              <X size={20} />
-            </button>
-
-            {/* Header */}
-            <div className="login-modal-header">
-              <div className="login-modal-icon">
-                ✓
-              </div>
-
-              <h2>Welcome Back</h2>
-
-              <p>
-                Login to continue to{" "}
-                <strong>AutoApply Job</strong>
-              </p>
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm transition-opacity" onClick={closeLogin}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-[fade-in-up_0.2s_ease-out]" onClick={(e) => e.stopPropagation()}>
+            {/* Modal Header */}
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="font-bold text-lg text-slate-900">Sign In</h3>
+              <button onClick={closeLogin} className="text-slate-400 hover:text-slate-600 p-1 rounded-md hover:bg-slate-100 transition-colors">
+                <X size={20} />
+              </button>
             </div>
-
-            {/* Google */}
-            <button
-              type="button"
-              className="social-login"
-              onClick={handleGoogleLogin}
-            >
-              <span className="google-logo">
-                G
-              </span>
-
-              <span>Continue with Google</span>
-            </button>
-
-            {/* GitHub */}
-            <button
-              type="button"
-              className="social-login"
-              onClick={handleGithubLogin}
-            >
-              <Github size={20} />
-
-              <span>Continue with GitHub</span>
-            </button>
-
-            {/* Divider */}
-            <div className="modal-divider">
-              <span>OR</span>
-            </div>
-
-            {/* Form */}
-            <form onSubmit={handleLogin}>
-              {error && <p className="text-red-500 text-sm mb-3">{error}</p>}
-              {/* Email */}
-              <div className="modal-form-group">
-                <label>Email Address</label>
-
-                <div className="modal-input-wrapper">
-                  <Mail size={18} />
-
-                  <input
-                    type="email"
-                    placeholder="Enter your email"
-                    value={email}
-                    onChange={(e) =>
-                      setEmail(e.target.value)
-                    }
-                    required
-                  />
-                </div>
-              </div>
-
-              {/* Password */}
-              <div className="modal-form-group">
-                <label>Password</label>
-
-                <div className="modal-input-wrapper">
-                  <Lock size={18} />
-
-                  <input
-                    type={
-                      showPassword
-                        ? "text"
-                        : "password"
-                    }
-                    placeholder="Enter your password"
-                    value={password}
-                    onChange={(e) =>
-                      setPassword(e.target.value)
-                    }
-                    required
-                  />
-
-                  <button
-                    type="button"
-                    className="password-toggle"
-                    onClick={() =>
-                      setShowPassword(
-                        !showPassword
-                      )
-                    }
-                  >
-                    {showPassword ? (
-                      <EyeOff size={18} />
-                    ) : (
-                      <Eye size={18} />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              {/* Options */}
-              <div className="modal-options">
-                <label className="remember-me">
-                  <input type="checkbox" />
-                  <span>Remember me</span>
-                </label>
-
-                <button
-                  type="button"
-                  className="forgot-password"
-                  onClick={() =>
-                    alert(
-                      "Forgot password will be connected with backend."
-                    )
-                  }
-                >
-                  Forgot password?
+            
+            {/* Modal Body */}
+            <div className="p-6">
+              <div className="space-y-3 mb-6">
+                <button type="button" onClick={handleGoogleLogin} className="w-full flex items-center justify-center gap-3 h-11 bg-white border border-slate-200 text-slate-700 font-medium rounded-xl hover:bg-slate-50 transition-colors">
+                  <GoogleLogo size={20} weight="bold" />
+                  Continue with Google
+                </button>
+                <button type="button" onClick={handleGithubLogin} className="w-full flex items-center justify-center gap-3 h-11 bg-slate-900 text-white font-medium rounded-xl hover:bg-slate-800 transition-colors">
+                  <GithubLogo size={20} weight="fill" />
+                  Continue with GitHub
                 </button>
               </div>
+              
+              <div className="relative flex items-center justify-center mb-6">
+                <div className="absolute inset-x-0 h-px bg-slate-200"></div>
+                <div className="relative bg-white px-4 text-xs font-semibold text-slate-400 uppercase tracking-wider">Or</div>
+              </div>
 
-              {/* Login */}
-              <button
-                type="submit"
-                className="modal-login-button"
-              >
-                Login
-                <ArrowRight size={19} />
-              </button>
-            </form>
+              <form onSubmit={handleLogin} className="space-y-4">
+                {error && (
+                  <div className="bg-red-50 text-red-600 text-sm p-3 rounded-lg border border-red-100">
+                    {error}
+                  </div>
+                )}
+                
+                <div className="space-y-1.5">
+                  <label className="text-sm font-semibold text-slate-700 block">Email address</label>
+                  <div className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                      <EnvelopeSimple size={18} />
+                    </div>
+                    <input 
+                      type="email" 
+                      required 
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600/20 focus:border-indigo-600 transition-all placeholder:text-slate-400" 
+                      placeholder="you@example.com"
+                    />
+                  </div>
+                </div>
 
-            {/* Register */}
-            <div className="modal-register">
-              <span>
-                Don't have an account?
-              </span>
+                <div className="space-y-1.5">
+                  <label className="text-sm font-semibold text-slate-700 block">Password</label>
+                  <div className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                      <LockKey size={18} />
+                    </div>
+                    <input 
+                      type={showPassword ? "text" : "password"} 
+                      required 
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="w-full pl-10 pr-10 py-2.5 bg-white border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600/20 focus:border-indigo-600 transition-all placeholder:text-slate-400" 
+                      placeholder="••••••••"
+                    />
+                    <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600">
+                      {showPassword ? <EyeClosed size={18} /> : <Eye size={18} />}
+                    </button>
+                  </div>
+                </div>
+                
+                <div className="flex items-center justify-between">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600" />
+                    <span className="text-sm text-slate-600 font-medium">Remember me</span>
+                  </label>
+                  <button type="button" className="text-sm text-indigo-600 font-semibold hover:text-indigo-500">Forgot password?</button>
+                </div>
 
-              <Link
-                to="/register"
-                onClick={closeLogin}
-              >
-                Create account
-              </Link>
+                <button type="submit" className="w-full h-11 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-500 transition-colors shadow-sm flex items-center justify-center gap-2">
+                  Sign in
+                  <ArrowRight size={16} weight="bold" />
+                </button>
+              </form>
+            </div>
+            
+            <div className="p-4 bg-slate-50 border-t border-slate-100 text-center">
+              <p className="text-sm text-slate-600">
+                Don't have an account? <Link to="/register" onClick={closeLogin} className="font-bold text-indigo-600 hover:text-indigo-500">Sign up</Link>
+              </p>
             </div>
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 }

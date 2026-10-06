@@ -22,3 +22,16 @@ export const getJobById = async (id) => {
   }
   return res.json();
 };
+
+export const createJob = async (jobData) => {
+  const res = await fetch(`${API}/jobs`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify(jobData),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || 'Failed to create job.');
+  }
+  return res.json();
+};

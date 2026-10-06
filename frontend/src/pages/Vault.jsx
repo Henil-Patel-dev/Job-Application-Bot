@@ -1,0 +1,164 @@
+import { useState, useEffect } from "react";
+import { CircleNotch, FileText, UploadSimple, Plus } from "@phosphor-icons/react";
+import { getDocuments, uploadDocument } from "../services/documentService";
+
+export default function Vault() {
+  const [documents, setDocuments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [newDocFile, setNewDocFile] = useState(null);
+  const [newDocName, setNewDocName] = useState("");
+  const [newDocType, setNewDocType] = useState("transcript");
+
+  useEffect(() => {
+    getDocuments()
+      .then((docs) => setDocuments(docs))
+      .catch((err) => console.error("Failed to load documents", err))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const handleUploadDocument = async (e) => {
+    e.preventDefault();
+    if (!newDocFile || !newDocName) return;
+    try {
+      setUploadingDoc(true);
+      const doc = await uploadDocument(newDocFile, newDocName, newDocType);
+      setDocuments([doc, ...documents]);
+      setNewDocFile(null);
+      setNewDocName("");
+      alert("Document uploaded successfully!");
+    } catch (err) {
+      alert("Upload failed: " + err.message);
+    } finally {
+      setUploadingDoc(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex justify-center mt-24">
+        <CircleNotch className="animate-spin text-indigo-600" size={40} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-6xl mx-auto space-y-6">
+      <div className="mb-6">
+        <h1 className="text-3xl font-bold tracking-tight text-slate-900">Document Vault</h1>
+        <p className="text-slate-500 mt-1.5 text-sm">
+          Upload transcripts, cover letters, portfolios, and other documents. The AI will use these to answer specific questions on job applications.
+        </p>
+      </div>
+
+      <div className="grid lg:grid-cols-3 gap-8">
+        {/* Upload form column */}
+        <div className="lg:col-span-1">
+          <div className="bg-white border border-slate-200/60 shadow-[0_1px_3px_rgba(15,23,42,0.06)] rounded-2xl p-6 sticky top-6">
+            <h3 className="font-bold text-slate-900 mb-5 flex items-center gap-2">
+              <UploadSimple size={18} className="text-indigo-600" weight="bold" />
+              Upload New Document
+            </h3>
+            <form onSubmit={handleUploadDocument} className="space-y-5">
+              <div>
+                <label className="text-sm font-medium text-slate-700 block mb-1.5">Document Name</label>
+                <input
+                  required
+                  value={newDocName}
+                  onChange={e => setNewDocName(e.target.value)}
+                  placeholder="e.g. Undergrad Transcript"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 transition-all bg-slate-50 focus:bg-white"
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium text-slate-700 block mb-1.5">Document Type</label>
+                <select
+                  value={newDocType}
+                  onChange={e => setNewDocType(e.target.value)}
+                  className="w-full border border-slate-200 rounded-xl p-2.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 transition-all bg-slate-50 focus:bg-white"
+                >
+                  <option value="transcript">Transcript</option>
+                  <option value="cover_letter">Cover Letter</option>
+                  <option value="portfolio">Portfolio</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-sm font-medium text-slate-700 block mb-1.5">PDF File</label>
+                <div className="border-2 border-dashed border-slate-200 rounded-xl p-6 bg-slate-50 hover:bg-slate-100 hover:border-indigo-300 transition-colors cursor-pointer relative group">
+                  <input
+                    required
+                    type="file"
+                    accept="application/pdf"
+                    onChange={e => setNewDocFile(e.target.files[0])}
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+                  />
+                  <div className="flex flex-col items-center justify-center text-center gap-2">
+                    <div className="p-2.5 bg-white shadow-sm text-indigo-600 rounded-xl group-hover:scale-110 transition-transform">
+                      <Plus size={20} weight="bold" />
+                    </div>
+                    <span className="text-sm text-slate-700 font-medium mt-1">
+                      {newDocFile ? newDocFile.name : "Click or drag to select file"}
+                    </span>
+                    {!newDocFile && <span className="text-xs text-slate-500">PDF up to 5MB</span>}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="submit"
+                disabled={uploadingDoc || !newDocFile || !newDocName}
+                className="w-full bg-indigo-600 text-white px-5 py-3 rounded-xl flex items-center justify-center gap-2 text-sm font-medium hover:bg-indigo-700 transition shadow-sm shadow-indigo-600/20 disabled:opacity-50"
+              >
+                {uploadingDoc ? <CircleNotch className="animate-spin" size={18} /> : <UploadSimple size={18} weight="bold" />}
+                {uploadingDoc ? "Uploading..." : "Upload to Vault"}
+              </button>
+            </form>
+          </div>
+        </div>
+
+        {/* Documents list column */}
+        <div className="lg:col-span-2">
+          <div className="bg-white border border-slate-200/60 shadow-[0_1px_3px_rgba(15,23,42,0.06)] rounded-2xl p-6 min-h-[500px]">
+            <h3 className="font-bold text-slate-900 mb-6 flex items-center gap-2">
+              <FileText size={20} className="text-slate-400" weight="fill" />
+              Your Documents
+            </h3>
+            {documents.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-16 text-center border-2 border-dashed border-slate-100 rounded-2xl bg-slate-50/50">
+                <div className="w-14 h-14 bg-white shadow-sm text-slate-400 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                  <FileText size={28} weight="duotone" />
+                </div>
+                <p className="text-slate-700 font-semibold text-base">Vault is empty</p>
+                <p className="text-slate-500 text-sm mt-1 max-w-xs">Upload your resumes, transcripts, and portfolios to empower your AI applications.</p>
+              </div>
+            ) : (
+              <div className="grid sm:grid-cols-2 gap-4">
+                {documents.map(doc => (
+                  <div key={doc._id} className="flex flex-col p-5 border border-slate-200 rounded-2xl hover:border-indigo-200 hover:shadow-md hover:shadow-indigo-50 transition-all bg-white group">
+                    <div className="flex items-start justify-between mb-4">
+                      <div className="p-3 bg-indigo-50 border border-indigo-100 text-indigo-600 rounded-xl group-hover:scale-105 transition-transform">
+                        <FileText size={24} weight="duotone" />
+                      </div>
+                      <a
+                        href={doc.fileUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-4 py-2 text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors"
+                      >
+                        View PDF
+                      </a>
+                    </div>
+                    <div>
+                      <p className="font-semibold text-slate-900 line-clamp-1" title={doc.name}>{doc.name}</p>
+                      <p className="text-xs text-slate-500 mt-1 capitalize font-medium">{doc.type.replace('_', ' ')} • {new Date(doc.uploadedAt).toLocaleDateString()}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

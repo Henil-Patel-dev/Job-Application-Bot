@@ -18,6 +18,8 @@ import AutoApply from "./pages/AutoApply";
 import Profile from "./pages/Profile";
 import Settings from "./pages/Settings";
 import OAuthCallback from "./pages/OAuthCallback";
+import Vault from "./pages/Vault";
+import Connections from "./pages/Connections";
 
 import { useState } from "react";
 
@@ -63,6 +65,11 @@ function AppLayout() {
             />
 
             <Route
+              path="/vault"
+              element={<Vault />}
+            />
+
+            <Route
               path="/jobs"
               element={<Jobs />}
             />
@@ -100,6 +107,11 @@ function AppLayout() {
             <Route
               path="/settings"
               element={<Settings />}
+            />
+
+            <Route
+              path="/connections"
+              element={<Connections />}
             />
 
           </Routes>

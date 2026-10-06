@@ -1,4 +1,4 @@
-import { MapPin, Briefcase, IndianRupee, ArrowUpRight } from "lucide-react";
+import { MapPin, Suitcase, CurrencyInr, ArrowUpRight } from "@phosphor-icons/react";
 import { Link } from "react-router-dom";
 
 export default function JobCard({ job }) {
@@ -51,19 +51,19 @@ export default function JobCard({ job }) {
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
         {job.location && (
           <span className="flex items-center gap-1">
-            <MapPin size={13} className="text-slate-400" />
+            <MapPin size={13} weight="fill" className="text-slate-400" />
             {job.location}
           </span>
         )}
         {job.type && (
           <span className="flex items-center gap-1">
-            <Briefcase size={13} className="text-slate-400" />
+            <Suitcase size={13} weight="fill" className="text-slate-400" />
             {job.type}
           </span>
         )}
         {job.salary && (
           <span className="flex items-center gap-1">
-            <IndianRupee size={13} className="text-slate-400" />
+            <CurrencyInr size={13} weight="bold" className="text-slate-400" />
             {job.salary}
           </span>
         )}
@@ -117,7 +117,7 @@ export default function JobCard({ job }) {
               flex items-center
             "
           >
-            <ArrowUpRight size={17} />
+            <ArrowUpRight size={17} weight="bold" />
           </a>
         )}
       </div>
