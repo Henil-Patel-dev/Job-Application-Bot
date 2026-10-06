@@ -35,7 +35,16 @@ async function runPlaywrightApply(jobUrl, userProfile = {}, resumeLocalPath = nu
 
   let browser = null;
   try {
-    browser = await chromium.launch({ headless: true });
+    const launchOptions = { headless: true };
+    if (process.env.PROXY_SERVER) {
+      launchOptions.proxy = {
+        server:   process.env.PROXY_SERVER,
+        username: process.env.PROXY_USERNAME || undefined,
+        password: process.env.PROXY_PASSWORD || undefined,
+      };
+      console.log(`[Playwright] Using proxy: ${process.env.PROXY_SERVER}`);
+    }
+    browser = await chromium.launch(launchOptions);
     const context = await browser.newContext();
     const page = await context.newPage();
 

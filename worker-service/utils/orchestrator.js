@@ -87,21 +87,41 @@ async function processPendingApplications() {
   console.log('[Worker] Polling for Queued AutoApplyTasks...');
 
   try {
+    const MAX_CONCURRENT = parseInt(process.env.MAX_CONCURRENT_USERS || '5', 10);
     const AutoApplyTask = require('../models/AutoApplyTask');
     const queuedTasks = await AutoApplyTask
       .find({ status: 'Queued', isCancelled: false })
       .populate('job')
       .populate('user')
-      .limit(10);
+      .limit(MAX_CONCURRENT * 2); // fetch more than max to allow round-robin
 
     if (queuedTasks.length === 0) {
       console.log('[Worker] No Queued tasks found.');
       return;
     }
 
-    for (const task of queuedTasks) {
-      await processOne(task);
+    // Round-robin: interleave tasks from different users before capping concurrency
+    const byUser = new Map();
+    for (const t of queuedTasks) {
+      const uid = String(t.user?._id || t.user);
+      if (!byUser.has(uid)) byUser.set(uid, []);
+      byUser.get(uid).push(t);
     }
+    const interleaved = [];
+    const userQueues = [...byUser.values()];
+    let added = true;
+    while (added && interleaved.length < MAX_CONCURRENT) {
+      added = false;
+      for (const queue of userQueues) {
+        if (queue.length > 0 && interleaved.length < MAX_CONCURRENT) {
+          interleaved.push(queue.shift());
+          added = true;
+        }
+      }
+    }
+
+    console.log(`[Worker] Processing ${interleaved.length} tasks concurrently (max=${MAX_CONCURRENT}).`);
+    await Promise.all(interleaved.map(task => processOne(task)));
   } catch (err) {
     console.error('[Worker] Error processing tasks:', err.message);
   }
