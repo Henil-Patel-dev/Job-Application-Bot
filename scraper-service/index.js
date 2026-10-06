@@ -83,13 +83,15 @@ async function start() {
   await mongoose.connect(process.env.MONGO_URI);
   console.log('[Scraper] MongoDB connected.');
 
-  // Run immediately on startup, then every 6 hours
-  await runScrapeCycle();
+  const PORT = process.env.PORT || 4000;
+  app.listen(PORT, () => console.log(`[Scraper] Health endpoint listening on port ${PORT}.`));
+
+  // Schedule cron
   cron.schedule('0 */6 * * *', runScrapeCycle);
   console.log('[Scraper] Cron scheduled: every 6 hours.');
 
-  const PORT = process.env.PORT || 4000;
-  app.listen(PORT, () => console.log(`[Scraper] Health endpoint listening on port ${PORT}.`));
+  // Run immediately on startup (in the background so it doesn't block if we added more code)
+  runScrapeCycle().catch(err => console.error(err));
 }
 
 start().catch(err => {
