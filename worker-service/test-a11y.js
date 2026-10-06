@@ -1,7 +1,8 @@
 require('dotenv').config();
 const path = require('path');
 const { extractA11yTree } = require('./utils/ai/a11yExtractor');
-const { mapFields, hashA11yTree } = require('./utils/ai/geminiMapper');
+const { mapFields } = require('./utils/ai/geminiMapper');
+
 
 async function runTest() {
   console.log('--- Starting A11y Pipeline Test ---');
@@ -12,8 +13,6 @@ async function runTest() {
     const a11yTree = await extractA11yTree(url);
     console.log('Extracted Tree successfully.');
 
-    const hash = hashA11yTree(a11yTree);
-    console.log('A11y Tree Hash:', hash);
 
     const dummyProfileSchema = {
       firstName: 'string',

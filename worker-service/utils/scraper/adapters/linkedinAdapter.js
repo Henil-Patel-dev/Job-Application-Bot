@@ -30,29 +30,8 @@ function extractSkills(text) {
 }
 
 async function launchBrowser() {
-  const puppeteer = require('puppeteer-core');
-
-  if (process.platform === 'linux') {
-    const chromium = require('@sparticuz/chromium');
-    return puppeteer.launch({
-      args: chromium.args,
-      defaultViewport: chromium.defaultViewport,
-      executablePath: await chromium.executablePath(),
-      headless: chromium.headless,
-    });
-  }
-
-  const executablePath =
-    process.env.PUPPETEER_EXECUTABLE_PATH ||
-    (process.platform === 'darwin'
-      ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-      : 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe');
-
-  return puppeteer.launch({
-    executablePath,
-    headless: 'new',
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
-  });
+  const { chromium } = require('playwright');
+  return chromium.launch({ headless: true });
 }
 
 /**

@@ -2,8 +2,8 @@ const User = require('../models/User');
 const Application = require('../models/Application');
 const Job = require('../models/Job');
 const Resume = require('../models/Resume');
-const { computeFinalScore } = require('../utils/score');
-const { evaluateSemanticMatch } = require('../adapters/geminiScorer');
+const { scoreApplication } = require('../utils/score');
+
 
 async function executeAutoApply(userId) {
   const user = await User.findById(userId);
@@ -29,7 +29,7 @@ async function executeAutoApply(userId) {
     let scoreRationale = '';
     
     if (resume) {
-      const finalResult = await computeFinalScore(resume, job, evaluateSemanticMatch);
+      const finalResult = await scoreApplication(resume, job);
       score = finalResult.score;
       if (finalResult.rationale) {
         scoreRationale = finalResult.rationale;

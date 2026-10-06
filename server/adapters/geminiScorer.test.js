@@ -1,7 +1,7 @@
 const { evaluateSemanticMatch } = require('./geminiScorer');
-const { GoogleGenAI } = require('@google/genai');
 
-jest.mock('@google/genai');
+jest.mock('./geminiAdapter');
+const { ask } = require('./geminiAdapter');
 
 describe('Gemini Scorer Adapter', () => {
   beforeEach(() => {
@@ -15,29 +15,22 @@ describe('Gemini Scorer Adapter', () => {
     expect(result).toBeNull();
   });
 
-  it('should call GenAI and return score and rationale when successful', async () => {
-    const mockGenerateContent = jest.fn().mockResolvedValue({
-      text: '```json\n{"score": 85, "rationale": "Strong match in frontend skills"}\n```'
-    });
-    
-    // Mock the GoogleGenAI instance methods
-    GoogleGenAI.mockImplementation(() => {
-      return {
-        models: {
-          generateContent: mockGenerateContent
-        }
-      };
-    });
+  it('should call ask and return parsed score and rationale', async () => {
+    ask.mockResolvedValue('{"score": 85, "rationale": "Strong match in frontend skills"}');
 
     const result = await evaluateSemanticMatch('my resume details', 'target job description');
-    
-    expect(GoogleGenAI).toHaveBeenCalledWith({ apiKey: 'test-api-key' });
-    expect(mockGenerateContent).toHaveBeenCalledTimes(1);
-    
-    // Check that it returned the parsed JSON
+
+    expect(ask).toHaveBeenCalledTimes(1);
     expect(result).toEqual({
       score: 85,
-      rationale: "Strong match in frontend skills"
+      rationale: 'Strong match in frontend skills'
     });
+  });
+
+  it('should return null if ask throws', async () => {
+    ask.mockRejectedValue(new Error('API error'));
+
+    const result = await evaluateSemanticMatch('resume', 'job');
+    expect(result).toBeNull();
   });
 });

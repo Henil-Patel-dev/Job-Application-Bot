@@ -1,3 +1,5 @@
+const { evaluateSemanticMatch } = require('../adapters/geminiScorer');
+
 /**
  * computeMatchScore(resumeSkills, jobSkills)
  *
@@ -23,20 +25,32 @@ function computeMatchScore(resumeSkills = [], jobSkills = []) {
   return Math.round((matched / jobSkills.length) * 100);
 }
 
-async function computeFinalScore(resume, job, semanticScorer) {
+/**
+ * scoreApplication(resume, job)
+ *
+ * Deep interface: returns { score, rationale } without the caller knowing
+ * whether keyword or semantic scoring was used.
+ *
+ * Strategy:
+ *   1. Keyword match (fast, free). If >= 60, use it directly.
+ *   2. Semantic match via Gemini (slower, may be null if API unavailable).
+ *      Use the higher of keyword vs semantic; return null rationale when
+ *      keyword wins.
+ */
+async function scoreApplication(resume, job) {
   const keywordScore = computeMatchScore(resume.skills || [], job.skills || []);
-  
+
   if (keywordScore >= 60) {
     return { score: keywordScore, rationale: null };
   }
 
-  if (resume.extractedText && job.description && semanticScorer) {
-    const semanticResult = await semanticScorer(resume.extractedText, job.description);
+  if (resume.extractedText && job.description) {
+    const semanticResult = await evaluateSemanticMatch(resume.extractedText, job.description);
     if (semanticResult) {
       const finalScore = Math.max(keywordScore, semanticResult.score);
-      return { 
-        score: finalScore, 
-        rationale: finalScore === semanticResult.score ? semanticResult.rationale : null 
+      return {
+        score: finalScore,
+        rationale: finalScore === semanticResult.score ? semanticResult.rationale : null
       };
     }
   }
@@ -44,4 +58,4 @@ async function computeFinalScore(resume, job, semanticScorer) {
   return { score: keywordScore, rationale: null };
 }
 
-module.exports = { computeMatchScore, computeFinalScore };
+module.exports = { computeMatchScore, scoreApplication };

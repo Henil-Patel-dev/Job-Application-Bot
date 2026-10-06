@@ -16,8 +16,8 @@ class GreenhouseAdapter extends BaseAdapter {
       // then POST to https://boards-api.greenhouse.io/v1/boards/{board}/jobs/{job}/application
 
       const payload = {
-        first_name: userProfile.name.split(' ')[0] || '',
-        last_name: userProfile.name.split(' ').slice(1).join(' ') || '',
+        first_name: userProfile.name?.split(' ')[0] || '',
+        last_name: userProfile.name?.split(' ').slice(1).join(' ') || '',
         email: userProfile.email,
         phone: userProfile.phone,
         resume_text: userProfile.resume?.extractedText || '',

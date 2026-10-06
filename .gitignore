@@ -76,8 +76,10 @@ MEMORY.md
 RULES.md
 STATUS.md
 TECHNICAL_DESIGN.md
-
+GLOSSARY.md
+PRESENTATION_PREP.md
 # Agent / AI tool configs (not for end users)
+.docs/
 .agents/
 .claude/
 .devin/

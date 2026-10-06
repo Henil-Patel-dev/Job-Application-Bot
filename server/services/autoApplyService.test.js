@@ -3,14 +3,13 @@ const User = require('../models/User');
 const Job = require('../models/Job');
 const Application = require('../models/Application');
 const Resume = require('../models/Resume');
-const { computeFinalScore } = require('../utils/score');
+const { scoreApplication } = require('../utils/score');
 
 jest.mock('../models/User');
 jest.mock('../models/Job');
 jest.mock('../models/Application');
 jest.mock('../models/Resume');
 jest.mock('../utils/score');
-jest.mock('../adapters/geminiScorer');
 
 describe('autoApplyService', () => {
   beforeEach(() => {
@@ -35,7 +34,7 @@ describe('autoApplyService', () => {
     Resume.findOne.mockResolvedValue({ skills: ['React'] });
     
     // Both jobs will score 90 (above minMatchScore)
-    computeFinalScore.mockResolvedValue({ score: 90, rationale: 'Good match' });
+    scoreApplication.mockResolvedValue({ score: 90, rationale: 'Good match' });
     Application.create.mockResolvedValue({});
 
     const result = await executeAutoApply('user123');
@@ -57,7 +56,7 @@ describe('autoApplyService', () => {
     Resume.findOne.mockResolvedValue({ skills: ['React'] });
     
     // First job fails, second job passes
-    computeFinalScore
+    scoreApplication
       .mockResolvedValueOnce({ score: 70, rationale: null })
       .mockResolvedValueOnce({ score: 85, rationale: 'Good match' });
       

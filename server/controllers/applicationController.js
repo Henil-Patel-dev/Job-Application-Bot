@@ -1,8 +1,9 @@
 const Application = require('../models/Application');
 const Job         = require('../models/Job');
 const Resume      = require('../models/Resume');
-const { computeFinalScore } = require('../utils/score');
-const { evaluateSemanticMatch } = require('../adapters/geminiScorer');
+const { scoreApplication } = require('../utils/score');
+const { ask } = require('../adapters/geminiAdapter');
+
 
 exports.createApplication = async (req, res) => {
   try {
@@ -20,7 +21,7 @@ exports.createApplication = async (req, res) => {
     let scoreRationale = '';
     
     if (resume) {
-      const finalResult = await computeFinalScore(resume, job, evaluateSemanticMatch);
+      const finalResult = await scoreApplication(resume, job);
       matchScore = finalResult.score;
       if (finalResult.rationale) {
         scoreRationale = finalResult.rationale;
@@ -81,14 +82,6 @@ exports.generateCoverLetter = async (req, res) => {
     const userData = await User.findById(req.user.id);
     const name = userData ? userData.name : 'Applicant';
     
-    const { GoogleGenAI } = require('@google/genai');
-    
-    if (!process.env.GEMINI_API_KEY) {
-      return res.status(500).json({ message: 'Gemini API key not configured.' });
-    }
-
-    const genai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-
     const prompt = `You are writing a professional cover letter.
 Candidate name: ${name}
 Target role: ${job.title} at ${job.company}
@@ -103,18 +96,17 @@ Rules:
 - Be specific about how the candidate's skills match the job requirements.
 - Output ONLY the cover letter text, no preamble or markdown formatting.`;
 
-    const result = await genai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: prompt,
-    });
-    const letter = result.text;
-
+    const letter = await ask(prompt);
     res.json({ coverLetter: letter });
   } catch (err) {
     console.error("Cover Letter Gen Error:", err);
+    if (err.message && err.message.includes('GEMINI_API_KEY')) {
+      return res.status(500).json({ message: 'Gemini API key not configured.' });
+    }
     res.status(500).json({ message: 'Server error' });
   }
 };
+
 
 exports.runAutoApply = async (req, res) => {
   try {
@@ -165,14 +157,6 @@ exports.generateInterviewPrep = async (req, res) => {
     
     const job = application.job;
     
-    const { GoogleGenAI } = require('@google/genai');
-    
-    if (!process.env.GEMINI_API_KEY) {
-      return res.status(500).json({ message: 'Gemini API key not configured.' });
-    }
-
-    const genai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-    
     const prompt = `Given this job description, generate 8 likely interview questions (mix of technical and behavioral) with brief guidance on how to answer each.
 Role: ${job.title} at ${job.company}
 Key skills required: ${job.skills.join(', ')}
@@ -180,21 +164,7 @@ Description: ${job.description ? job.description.substring(0, 2000) : 'Not speci
 
 Format the response as a JSON array of objects, with each object having "question" and "guidance" string properties. Do not output markdown code blocks around the JSON, just the raw JSON array.`;
 
-    const result = await genai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: prompt,
-    });
-    let text = result.text.trim();
-    
-    if (text.startsWith('\`\`\`json')) {
-       text = text.substring(7);
-    }
-    if (text.startsWith('\`\`\`')) {
-       text = text.substring(3);
-    }
-    if (text.endsWith('\`\`\`')) {
-       text = text.substring(0, text.length - 3);
-    }
+    const text = await ask(prompt);
     
     let questions;
     try {
@@ -205,7 +175,11 @@ Format the response as a JSON array of objects, with each object having "questio
     
     res.json({ questions });
   } catch (err) {
+    if (err.message && err.message.includes('GEMINI_API_KEY')) {
+      return res.status(500).json({ message: 'Gemini API key not configured.' });
+    }
     console.error("Interview Prep Gen Error:", err);
     res.status(500).json({ message: 'Server error' });
   }
 };
+
