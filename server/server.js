@@ -30,12 +30,14 @@ mongoose.connect(process.env.MONGO_URI)
 
 const jobRoutes         = require('./routes/jobs');
 const resumeRoutes      = require('./routes/resume');
+const documentRoutes    = require('./routes/documents');
 const applicationRoutes = require('./routes/applications');
 const autoApplyRoutes   = require('./routes/autoApply');
 
 app.use('/api/auth', authRoutes);
 app.use('/api/jobs',         jobRoutes);
 app.use('/api/resume',       resumeRoutes);
+app.use('/api/documents',    documentRoutes);
 app.use('/api/applications', applicationRoutes);
 app.use('/api/auto-apply',   autoApplyRoutes);
 

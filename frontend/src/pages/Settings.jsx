@@ -1,9 +1,10 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Save, Bell, Shield, Mail, Loader2 } from "lucide-react";
+import { Save, Bell, Shield, Mail, Loader2, FileText, Upload, Plus } from "lucide-react";
 import { getMyProfile, updateMyProfile } from "../services/userService";
+import { getDocuments, uploadDocument } from "../services/documentService";
 
-const tabs = ["Account", "Notifications", "Privacy", "Security"];
+const tabs = ["Account", "Notifications", "Privacy", "Security", "Documents"];
 
 const defaultSettings = {
   notifications: { email: true, jobAlerts: true, applicationUpdates: true },
@@ -16,13 +17,19 @@ export default function Settings() {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [documents, setDocuments] = useState([]);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [newDocFile, setNewDocFile] = useState(null);
+  const [newDocName, setNewDocName] = useState("");
+  const [newDocType, setNewDocType] = useState("transcript");
 
   useEffect(() => {
-    getMyProfile().then(data => {
+    Promise.all([getMyProfile(), getDocuments().catch(() => [])]).then(([data, docs]) => {
       setProfile({
         ...data,
         settings: data.settings || defaultSettings
       });
+      setDocuments(docs);
       setLoading(false);
     }).catch(err => {
       console.error(err);
@@ -57,6 +64,23 @@ export default function Settings() {
       alert("Failed to save settings: " + err.message);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleUploadDocument = async (e) => {
+    e.preventDefault();
+    if (!newDocFile || !newDocName) return;
+    try {
+      setUploadingDoc(true);
+      const doc = await uploadDocument(newDocFile, newDocName, newDocType);
+      setDocuments([doc, ...documents]);
+      setNewDocFile(null);
+      setNewDocName("");
+      alert("Document uploaded successfully!");
+    } catch (err) {
+      alert("Upload failed: " + err.message);
+    } finally {
+      setUploadingDoc(false);
     }
   };
 
@@ -222,6 +246,70 @@ export default function Settings() {
             <button disabled className="mt-7 bg-slate-300 text-white px-6 py-3 rounded-xl flex items-center gap-2 font-medium">
               <Save size={18} /> Update Password
             </button>
+          </>
+        )}
+
+        {tab === "Documents" && (
+          <>
+            <h2 className="font-bold text-lg mb-5">Document Vault</h2>
+            <p className="text-sm text-slate-500 mb-6">Upload transcripts, cover letters, portfolios, and other documents. The AI will use these to answer specific questions on job applications.</p>
+            
+            <div className="grid md:grid-cols-2 gap-8">
+              <div>
+                <h3 className="font-semibold text-md mb-4">Upload New Document</h3>
+                <form onSubmit={handleUploadDocument} className="space-y-4">
+                  <div>
+                    <label className="text-sm font-medium text-slate-700">Document Name</label>
+                    <input required value={newDocName} onChange={e => setNewDocName(e.target.value)} placeholder="e.g. Undergrad Transcript" className="w-full border border-slate-200 rounded-xl p-3 mt-1 outline-none focus:border-blue-400" />
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium text-slate-700">Document Type</label>
+                    <select value={newDocType} onChange={e => setNewDocType(e.target.value)} className="w-full border border-slate-200 rounded-xl p-3 mt-1 outline-none focus:border-blue-400 bg-white">
+                      <option value="transcript">Transcript</option>
+                      <option value="cover_letter">Cover Letter</option>
+                      <option value="portfolio">Portfolio</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium text-slate-700">PDF File</label>
+                    <input required type="file" accept="application/pdf" onChange={e => setNewDocFile(e.target.files[0])} className="w-full border border-slate-200 rounded-xl p-2 mt-1 outline-none focus:border-blue-400 text-sm" />
+                  </div>
+                  <button type="submit" disabled={uploadingDoc || !newDocFile || !newDocName} className="bg-blue-600 text-white px-5 py-2.5 rounded-xl flex items-center gap-2 font-medium hover:bg-blue-700 transition disabled:opacity-70 w-full justify-center">
+                    {uploadingDoc ? <Loader2 className="animate-spin" size={18} /> : <Upload size={18} />}
+                    {uploadingDoc ? "Uploading..." : "Upload Document"}
+                  </button>
+                </form>
+              </div>
+              
+              <div>
+                <h3 className="font-semibold text-md mb-4">Your Documents</h3>
+                {documents.length === 0 ? (
+                  <div className="text-center p-8 border border-dashed border-slate-300 rounded-2xl text-slate-500 text-sm">
+                    No documents in your vault yet.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {documents.map(doc => (
+                      <div key={doc._id} className="flex items-center justify-between p-4 border border-slate-200 rounded-xl">
+                        <div className="flex items-center gap-3">
+                          <div className="p-2 bg-blue-50 text-blue-600 rounded-lg">
+                            <FileText size={18} />
+                          </div>
+                          <div>
+                            <p className="font-medium text-sm text-slate-800">{doc.name}</p>
+                            <p className="text-xs text-slate-500 capitalize">{doc.type.replace('_', ' ')} • {new Date(doc.uploadedAt).toLocaleDateString()}</p>
+                          </div>
+                        </div>
+                        <a href={doc.fileUrl} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline text-sm font-medium">
+                          View
+                        </a>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
           </>
         )}
       </div>
