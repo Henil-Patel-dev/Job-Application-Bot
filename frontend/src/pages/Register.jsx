@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { User, Mail, Lock } from "lucide-react";
+import { User, EnvelopeSimple, LockKey } from "@phosphor-icons/react";
 
 export default function Register() {
   const navigate = useNavigate();
@@ -12,7 +12,7 @@ export default function Register() {
     const formData = new FormData(e.currentTarget);
     const name = formData.get("name");
     const email = formData.get("email");
-    const password = formData.get("password"); // We need to add name="password" in input
+    const password = formData.get("password"); 
 
     try {
       const res = await fetch(`${import.meta.env.VITE_API_URL}/auth/register`, {
@@ -48,113 +48,105 @@ export default function Register() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f5f9ff] flex items-center justify-center p-5">
-
-      <div className="w-full max-w-md">
-
-        <div className="text-center mb-7">
-          <h1 className="text-2xl font-bold text-blue-600">
-            AutoApplyAI
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-5">
+      <div className="w-full max-w-[420px]">
+        <div className="text-center mb-8">
+          <Link to="/" className="inline-flex items-center gap-2 mb-6">
+            <div className="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center text-white font-bold text-lg shadow-sm">✓</div>
+            <span className="text-xl font-bold tracking-tight text-slate-900">AutoApply</span>
+          </Link>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+            Create an account
           </h1>
-
           <p className="text-slate-500 mt-2 text-sm">
-            Build your AI-powered career profile.
+            Start automating your job applications today.
           </p>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-7 shadow-sm">
-
-          <h2 className="text-2xl font-bold text-[#10284b]">
-            Create Account
-          </h2>
-
+        <div className="bg-white border border-slate-200/60 rounded-2xl p-8 shadow-sm">
           <form
             onSubmit={handleRegister}
-            className="space-y-4 mt-6"
+            className="space-y-5"
           >
-            {error && <p className="text-red-500 text-sm">{error}</p>}
+            {error && <p className="text-red-500 text-sm bg-red-50 p-3 rounded-lg border border-red-100">{error}</p>}
 
             <div>
-              <label className="text-sm font-medium">
+              <label className="text-sm font-medium text-slate-900 block mb-1.5">
                 Full Name
               </label>
-
-              <div className="flex items-center gap-3 border rounded-lg px-4 mt-2">
-                <User size={18} className="text-slate-400" />
-
+              <div className="relative group">
+                <div className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none">
+                  <User size={18} className="text-slate-400 group-focus-within:text-indigo-500 transition-colors" weight="duotone" />
+                </div>
                 <input
                   required
                   name="name"
-                  placeholder="Your name"
-                  className="w-full py-3 outline-none"
+                  placeholder="John Doe"
+                  className="w-full border border-slate-200/80 rounded-xl py-2.5 pl-10 pr-4 text-sm outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400 transition-all placeholder:text-slate-400"
                 />
               </div>
             </div>
 
             <div>
-              <label className="text-sm font-medium">
-                Email
+              <label className="text-sm font-medium text-slate-900 block mb-1.5">
+                Email Address
               </label>
-
-              <div className="flex items-center gap-3 border rounded-lg px-4 mt-2">
-                <Mail size={18} className="text-slate-400" />
-
+              <div className="relative group">
+                <div className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none">
+                  <EnvelopeSimple size={18} className="text-slate-400 group-focus-within:text-indigo-500 transition-colors" weight="duotone" />
+                </div>
                 <input
                   type="email"
                   required
                   name="email"
                   placeholder="you@example.com"
-                  className="w-full py-3 outline-none"
+                  className="w-full border border-slate-200/80 rounded-xl py-2.5 pl-10 pr-4 text-sm outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400 transition-all placeholder:text-slate-400"
                 />
               </div>
             </div>
 
             <div>
-              <label className="text-sm font-medium">
+              <label className="text-sm font-medium text-slate-900 block mb-1.5">
                 Password
               </label>
-
-              <div className="flex items-center gap-3 border rounded-lg px-4 mt-2">
-                <Lock size={18} className="text-slate-400" />
-
+              <div className="relative group">
+                <div className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none">
+                  <LockKey size={18} className="text-slate-400 group-focus-within:text-indigo-500 transition-colors" weight="duotone" />
+                </div>
                 <input
                   type="password"
                   required
                   name="password"
-                  placeholder="Create password"
-                  className="w-full py-3 outline-none"
+                  placeholder="Create a password"
+                  className="w-full border border-slate-200/80 rounded-xl py-2.5 pl-10 pr-4 text-sm outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400 transition-all placeholder:text-slate-400"
                 />
               </div>
             </div>
 
-            <label className="flex gap-2 text-sm text-slate-500">
-              <input type="checkbox" required />
-              I agree to the terms and privacy policy.
+            <label className="flex items-start gap-2.5 text-sm text-slate-500 cursor-pointer pt-1">
+              <input type="checkbox" required className="mt-1 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600" />
+              <span>I agree to the <a href="#" className="text-indigo-600 hover:underline">Terms of Service</a> and <a href="#" className="text-indigo-600 hover:underline">Privacy Policy</a>.</span>
             </label>
 
             <button
               type="submit"
-              className="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700"
+              className="w-full bg-indigo-600 text-white py-2.5 rounded-xl text-sm font-medium hover:bg-indigo-700 transition shadow-sm shadow-indigo-600/20 mt-2"
             >
               Create Account
             </button>
-
           </form>
 
-          <p className="text-center text-sm text-slate-500 mt-6">
-            Already have an account?{" "}
+          <div className="mt-6 flex items-center justify-center gap-2 text-sm text-slate-500">
+            <span>Already have an account?</span>
             <Link
               to="/login"
-              className="text-blue-600 font-semibold"
+              className="text-indigo-600 font-medium hover:underline"
             >
-              Login
+              Sign in
             </Link>
-          </p>
-
+          </div>
         </div>
-
       </div>
-
     </div>
   );
 }
