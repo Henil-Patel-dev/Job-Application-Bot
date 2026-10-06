@@ -30,9 +30,33 @@ function extractSkills(text) {
 }
 
 async function launchBrowser() {
-  const { chromium } = require('playwright');
-  return chromium.launch({ headless: true });
+  const puppeteer = require('puppeteer-core');
+
+  // Linux (Render deployment) — use the pre-built Chromium binary
+  if (process.platform === 'linux') {
+    const chromium = require('@sparticuz/chromium');
+    return puppeteer.launch({
+      args: chromium.args,
+      defaultViewport: chromium.defaultViewport,
+      executablePath: await chromium.executablePath(),
+      headless: chromium.headless,
+    });
+  }
+
+  // Local dev (macOS / Windows) — use system Chrome
+  const executablePath =
+    process.env.PUPPETEER_EXECUTABLE_PATH ||
+    (process.platform === 'darwin'
+      ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+      : 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe');
+
+  return puppeteer.launch({
+    executablePath,
+    headless: 'new',
+    args: ['--no-sandbox', '--disable-setuid-sandbox'],
+  });
 }
+
 
 /**
  * Phase 1: Scrape the list page and return job stubs.
