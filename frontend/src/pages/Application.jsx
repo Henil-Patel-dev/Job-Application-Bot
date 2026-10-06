@@ -1,15 +1,26 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { getMyApplications } from "../services/applicationService";
+import { BuildingOffice } from "@phosphor-icons/react";
 
 const STATUS_CONFIG = {
-  applied:   { label: "Applied",    color: "bg-blue-500" },
-  "in review": { label: "Screening", color: "bg-yellow-500" },
-  rejected:  { label: "Rejected",   color: "bg-red-500" },
-  offer:     { label: "Offer",      color: "bg-green-500" },
+  applied:     { label: "Applied",    color: "bg-sky-400" },
+  "in review": { label: "Screening",  color: "bg-amber-400" },
+  offer:       { label: "Offer",      color: "bg-green-500" },
+  rejected:    { label: "Rejected",   color: "bg-red-400" },
 };
 
-const STATUS_ORDER = ["applied", "in review", "rejected", "offer"];
+const STATUS_ORDER = ["applied", "in review", "offer", "rejected"];
+
+function ApplicationSkeleton() {
+  return (
+    <div className="bg-white rounded-xl p-4 shadow-[0_1px_3px_rgba(15,23,42,0.06)] border border-slate-200 space-y-3">
+      <div className="h-3 w-20 bg-slate-200 rounded animate-pulse" />
+      <div className="h-4 w-32 bg-slate-200 rounded animate-pulse" />
+      <div className="h-3 w-16 bg-slate-200 rounded animate-pulse" />
+    </div>
+  );
+}
 
 export default function Applications() {
   const [applications, setApplications] = useState([]);
@@ -28,57 +39,88 @@ export default function Applications() {
     return acc;
   }, {});
 
-  if (loading) return <div className="text-center text-slate-400 mt-20">Loading...</div>;
-  if (error)   return <div className="text-center text-red-500 mt-20">{error}</div>;
-
   return (
-    <div className="max-w-7xl mx-auto">
+    <div className="max-w-[1440px] mx-auto space-y-6">
+      
+      {/* ── Header ── */}
+      <section className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-7">
+        <div>
+          <h1 className="text-2xl md:text-3xl font-bold text-slate-900 tracking-tight">Applications</h1>
+          <p className="text-slate-500 mt-1 text-sm">
+            Track your entire job application pipeline.
+          </p>
+        </div>
+      </section>
 
-      <h1 className="text-3xl font-bold">Applications</h1>
-      <p className="text-slate-500 mt-2">Track your entire job application pipeline.</p>
+      {error && (
+        <div className="p-4 bg-red-50 border border-red-200 rounded-xl text-sm text-red-600">
+          Failed to load applications: {error}
+        </div>
+      )}
 
-      <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-5 mt-8">
-
+      {/* ── Pipeline Columns ── */}
+      <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-5">
         {STATUS_ORDER.map((status) => {
           const config = STATUS_CONFIG[status];
-          const items = grouped[status];
+          const items = grouped[status] || [];
           return (
-            <div key={status} className="bg-slate-100 rounded-2xl p-4 min-h-[420px]">
-
-              <div className="flex items-center gap-2 mb-5">
+            <div key={status} className="bg-slate-50 border border-slate-200 rounded-2xl p-4 min-h-[420px] flex flex-col gap-4">
+              
+              <div className="flex items-center gap-2 mb-2">
                 <span className={`w-2.5 h-2.5 rounded-full ${config.color}`} />
-                <h2 className="font-semibold">{config.label}</h2>
-                <span className="ml-auto text-xs bg-white px-2 py-1 rounded-full">{items.length}</span>
+                <h2 className="font-semibold text-sm text-slate-800">{config.label}</h2>
+                <span className="ml-auto text-xs bg-slate-200 text-slate-600 px-2.5 py-0.5 rounded-full font-semibold" style={{ fontFamily: "var(--font-mono)", fontVariantNumeric: "tabular-nums" }}>
+                  {loading ? "-" : items.length}
+                </span>
               </div>
 
-              <div className="space-y-3">
-                {items.length === 0 && (
-                  <p className="text-xs text-slate-400 text-center pt-4">No applications</p>
+              <div className="space-y-3 flex-1 flex flex-col">
+                {loading ? (
+                  Array.from({ length: 3 }).map((_, i) => <ApplicationSkeleton key={i} />)
+                ) : items.length === 0 ? (
+                  <div className="flex-1 flex flex-col items-center justify-center text-center py-10 opacity-50">
+                    <p className="text-sm font-medium text-slate-500">No applications</p>
+                  </div>
+                ) : (
+                  items.map((app) => (
+                    <Link
+                      key={app._id}
+                      to={`/applications/${app._id}`}
+                      className="
+                        block bg-white rounded-xl p-4 
+                        border border-slate-200
+                        shadow-[0_1px_3px_rgba(15,23,42,0.06)]
+                        hover:border-indigo-200 hover:shadow-[0_4px_12px_rgba(79,70,229,0.08)]
+                        hover:bg-indigo-50/30
+                        transition-all duration-200 group
+                      "
+                    >
+                      <p className="text-xs font-medium text-indigo-600 truncate mb-1 flex items-center gap-1.5">
+                        <BuildingOffice size={14} />
+                        {app.job?.company}
+                      </p>
+                      <h3 className="font-semibold text-sm text-slate-800 group-hover:text-indigo-700 transition-colors truncate">
+                        {app.job?.title}
+                      </h3>
+                      <div className="flex items-center justify-between mt-3">
+                        {app.matchScore != null ? (
+                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded border border-green-200 bg-green-50 text-green-700" style={{ fontFamily: "var(--font-mono)" }}>
+                            {app.matchScore}% match
+                          </span>
+                        ) : <span />}
+                        <span className="text-xs text-slate-400">
+                          {new Date(app.appliedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
+                        </span>
+                      </div>
+                    </Link>
+                  ))
                 )}
-                {items.map((app) => (
-                  <Link
-                    key={app._id}
-                    to={`/applications/${app._id}`}
-                    className="block bg-white rounded-xl p-4 shadow-sm hover:shadow-md transition"
-                  >
-                    <p className="text-xs text-indigo-600">{app.job?.company}</p>
-                    <h3 className="font-semibold mt-1">{app.job?.title}</h3>
-                    {app.matchScore != null && (
-                      <p className="text-xs text-green-600 mt-1">{app.matchScore}% match</p>
-                    )}
-                    <p className="text-xs text-slate-400 mt-2">
-                      {new Date(app.appliedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
-                    </p>
-                  </Link>
-                ))}
               </div>
 
             </div>
           );
         })}
-
       </div>
-
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useParams } from "react-router-dom";
-import { CheckCircle2, Clock, CalendarDays, Building2, Loader2, Save } from "lucide-react";
+import { CheckCircle, Clock, BuildingOffice, SpinnerGap, FloppyDisk, ChatCircleText } from "@phosphor-icons/react";
 import { getApplicationById, recordApplicationOutcome, generateInterviewPrep } from "../services/applicationService";
 
 const STATUS_STEPS = ["applied", "in review", "interviewing", "offer", "rejected", "no response"];
@@ -19,10 +19,6 @@ export default function ApplicationDetails() {
   const [generatingPrep, setGeneratingPrep] = useState(false);
 
   useEffect(() => {
-    loadApplication();
-  }, [id]);
-
-  const loadApplication = () => {
     getApplicationById(id)
       .then(data => {
         setApp(data);
@@ -31,7 +27,7 @@ export default function ApplicationDetails() {
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
-  };
+  }, [id]);
 
   const handleSaveOutcome = async () => {
     if (!["offer", "rejected", "no response"].includes(newStatus)) {
@@ -42,7 +38,6 @@ export default function ApplicationDetails() {
       setSavingOutcome(true);
       const updated = await recordApplicationOutcome(id, newStatus, outcomeNote);
       setApp(updated);
-      alert("Outcome recorded successfully.");
     } catch (err) {
       alert("Failed to save outcome: " + err.message);
     } finally {
@@ -62,9 +57,9 @@ export default function ApplicationDetails() {
     }
   };
 
-  if (loading) return <div className="text-center text-slate-400 mt-20">Loading...</div>;
-  if (error)   return <div className="text-center text-red-500 mt-20">{error}</div>;
-  if (!app)    return null;
+  if (loading) return <div className="max-w-4xl mx-auto h-96 bg-slate-200 rounded-2xl animate-pulse" />;
+  if (error) return <div className="max-w-4xl mx-auto p-4 bg-red-50 border border-red-200 rounded-xl text-sm text-red-600">Failed to load application: {error}</div>;
+  if (!app) return null;
 
   const timelineSteps = [
     { label: "Application Submitted", completed: true, date: new Date(app.appliedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) },
@@ -75,157 +70,159 @@ export default function ApplicationDetails() {
 
   const statusLabel = { applied: "Applied", "in review": "Screening", interviewing: "Interviewing", offer: "Offer", rejected: "Rejected", "no response": "No Response" };
   const statusColor = { 
-    applied: "bg-blue-50 text-blue-600", 
-    "in review": "bg-yellow-50 text-yellow-600", 
-    interviewing: "bg-purple-50 text-purple-600",
-    offer: "bg-green-50 text-green-600", 
-    rejected: "bg-red-50 text-red-600",
-    "no response": "bg-red-50 text-red-600"
+    applied: "bg-sky-50 text-sky-700 border-sky-200", 
+    "in review": "bg-amber-50 text-amber-700 border-amber-200", 
+    interviewing: "bg-purple-50 text-purple-700 border-purple-200",
+    offer: "bg-green-50 text-green-700 border-green-200", 
+    rejected: "bg-red-50 text-red-600 border-red-200",
+    "no response": "bg-slate-100 text-slate-600 border-slate-300"
   };
 
   const isFinalOutcome = ["offer", "rejected", "no response"].includes(newStatus);
   const showOutcomeForm = ["offer", "rejected", "no response"].includes(app.status) || isFinalOutcome;
 
   return (
-    <div className="max-w-4xl mx-auto pb-10">
-
-      <div className="bg-white border rounded-3xl p-7">
-
-        <div className="flex flex-col md:flex-row justify-between gap-5">
-
-          <div className="flex gap-4">
-            <div className="w-14 h-14 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center shrink-0">
-              <Building2 />
+    <div className="max-w-4xl mx-auto pb-10 space-y-6">
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 md:p-8 shadow-[0_1px_3px_rgba(15,23,42,0.06)]">
+        <div className="flex flex-col md:flex-row justify-between gap-6">
+          <div className="flex gap-4 min-w-0">
+            <div className="w-14 h-14 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center shrink-0 border border-indigo-100">
+              <BuildingOffice size={24} weight="duotone" />
             </div>
-
-            <div>
-              <p className="text-indigo-600 text-sm font-medium">{app.job?.company}</p>
-              <h1 className="text-2xl font-bold mt-1">{app.job?.title}</h1>
-              <p className="text-sm text-slate-500 mt-2">
+            <div className="min-w-0">
+              <p className="text-indigo-600 text-sm font-semibold truncate">{app.job?.company}</p>
+              <h1 className="text-2xl font-bold mt-0.5 text-slate-900 tracking-tight truncate">{app.job?.title}</h1>
+              <p className="text-sm text-slate-500 mt-2 truncate">
                 {[app.job?.location, app.job?.type, app.job?.salary].filter(Boolean).join(" • ")}
               </p>
             </div>
           </div>
           
-          <div className="flex flex-col gap-2 items-end">
-            <span className={`px-4 py-2 rounded-full text-sm font-medium ${statusColor[app.status] || "bg-slate-100 text-slate-600"}`}>
+          <div className="flex flex-col gap-2 md:items-end shrink-0">
+            <span className={`px-4 py-1.5 rounded-full text-sm font-semibold border ${statusColor[app.status] || "bg-slate-100 text-slate-600"}`}>
               {statusLabel[app.status] || app.status}
             </span>
             <select 
               value={newStatus}
               onChange={e => setNewStatus(e.target.value)}
-              className="mt-2 text-sm border rounded-lg p-1.5 focus:border-blue-400 outline-none"
+              className="mt-2 text-sm border border-slate-200 rounded-xl px-3 py-2 bg-white focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 outline-none transition-all font-medium text-slate-700"
             >
               {STATUS_STEPS.map(s => <option key={s} value={s}>{statusLabel[s]}</option>)}
             </select>
           </div>
-
         </div>
 
         {app.matchScore != null && (
-          <div className="mt-4">
-            <div className="inline-flex items-center gap-2 bg-green-50 text-green-700 px-4 py-2 rounded-full text-sm font-medium">
-              AI Match Score: {app.matchScore}%
+          <div className="mt-6 flex flex-col md:flex-row md:items-center gap-3 bg-slate-50 border border-slate-200 p-4 rounded-xl">
+            <div className="inline-flex items-center gap-1.5 bg-green-50 text-green-700 px-3 py-1 rounded border border-green-200 text-sm font-bold tracking-tight" style={{ fontFamily: "var(--font-mono)" }}>
+              {app.matchScore}% <span className="font-semibold text-xs uppercase tracking-wide">Match</span>
             </div>
             {app.scoreRationale && (
-              <p className="text-sm italic text-slate-500 mt-2 ml-1">
+              <p className="text-sm text-slate-600 leading-relaxed">
                 {app.scoreRationale}
               </p>
             )}
           </div>
         )}
+      </div>
 
-        <hr className="my-8" />
-
-        <h2 className="text-xl font-bold">Application Timeline</h2>
-
-        <div className="mt-7 space-y-7">
-          {timelineSteps.map(({ label, completed, date }, index) => (
-            <div key={label} className="flex gap-4">
-
-              <div className="flex flex-col items-center">
-                <div className={`w-9 h-9 rounded-full flex items-center justify-center ${completed ? "bg-green-100 text-green-600" : "bg-slate-100 text-slate-400"}`}>
-                  {completed ? <CheckCircle2 size={19} /> : <Clock size={18} />}
+      <div className="grid md:grid-cols-5 gap-6">
+        <div className="md:col-span-2 space-y-6">
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 md:p-8 shadow-[0_1px_3px_rgba(15,23,42,0.06)]">
+            <h2 className="text-lg font-bold text-slate-900 mb-6">Timeline</h2>
+            <div className="space-y-6">
+              {timelineSteps.map(({ label, completed, date }, index) => (
+                <div key={label} className="flex gap-4">
+                  <div className="flex flex-col items-center">
+                    <div className={`w-8 h-8 rounded-full flex items-center justify-center border ${completed ? "bg-green-50 border-green-200 text-green-600" : "bg-slate-50 border-slate-200 text-slate-300"}`}>
+                      {completed ? <CheckCircle size={18} weight="fill" /> : <Clock size={16} />}
+                    </div>
+                    {index !== timelineSteps.length - 1 && (
+                      <div className={`w-px h-8 mt-2 ${completed ? "bg-green-200" : "bg-slate-100"}`} />
+                    )}
+                  </div>
+                  <div className="pt-1">
+                    <p className={`font-semibold text-sm ${completed ? "text-slate-900" : "text-slate-500"}`}>{label}</p>
+                    <p className="text-xs text-slate-400 mt-1">{completed ? date : "Pending"}</p>
+                  </div>
                 </div>
-                {index !== timelineSteps.length - 1 && (
-                  <div className="w-px h-8 bg-slate-200 mt-2" />
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="md:col-span-3 space-y-6">
+          {/* OUTCOME FORM */}
+          {showOutcomeForm && (
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 md:p-8 shadow-[0_1px_3px_rgba(15,23,42,0.06)]">
+              <h3 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
+                <FloppyDisk size={20} className="text-indigo-600"/>
+                Record Final Outcome
+              </h3>
+              <textarea
+                value={outcomeNote}
+                onChange={(e) => setOutcomeNote(e.target.value)}
+                placeholder="Any notes about the offer, feedback from rejection, etc..."
+                rows={3}
+                className="w-full border border-slate-200 rounded-xl p-4 text-sm focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 outline-none resize-none bg-slate-50 transition-all placeholder:text-slate-400"
+              />
+              <div className="flex items-center justify-between mt-4">
+                {app.outcomeAt && newStatus === app.status ? (
+                  <p className="text-xs text-slate-500 font-medium">Recorded on {new Date(app.outcomeAt).toLocaleDateString()}</p>
+                ) : <span />}
+                {(!app.outcomeAt || newStatus !== app.status || outcomeNote !== app.outcomeNote) && (
+                  <button
+                    onClick={handleSaveOutcome}
+                    disabled={savingOutcome}
+                    className="bg-indigo-600 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-indigo-700 active:scale-[0.98] disabled:opacity-70 flex items-center gap-2 transition-all"
+                  >
+                    {savingOutcome ? <SpinnerGap className="animate-spin" size={16}/> : null}
+                    Save Outcome
+                  </button>
                 )}
               </div>
-
-              <div>
-                <p className="font-medium">{label}</p>
-                <p className="text-sm text-slate-400 mt-1">{completed ? date : "Pending"}</p>
-              </div>
-
             </div>
-          ))}
-        </div>
-        
-        {/* OUTCOME FORM */}
-        {showOutcomeForm && (
-          <div className="mt-8 bg-slate-50 border rounded-2xl p-5">
-            <h3 className="font-bold mb-3 flex items-center gap-2">
-              <Save size={18} className="text-slate-500"/>
-              Record Final Outcome
-            </h3>
-            <textarea
-              value={outcomeNote}
-              onChange={(e) => setOutcomeNote(e.target.value)}
-              placeholder="Any notes about the offer, feedback from rejection, etc..."
-              rows={3}
-              className="w-full border rounded-xl p-3 text-sm focus:border-blue-400 outline-none resize-none"
-            />
-            {(!app.outcomeAt || newStatus !== app.status || outcomeNote !== app.outcomeNote) && (
-              <button
-                onClick={handleSaveOutcome}
-                disabled={savingOutcome}
-                className="mt-3 bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-70 flex items-center gap-2"
-              >
-                {savingOutcome ? <Loader2 className="animate-spin" size={16}/> : null}
-                Save Outcome
-              </button>
-            )}
-            {app.outcomeAt && newStatus === app.status && (
-              <p className="text-xs text-slate-500 mt-2">Recorded on {new Date(app.outcomeAt).toLocaleDateString()}</p>
-            )}
-          </div>
-        )}
+          )}
 
-        {/* INTERVIEW PREP */}
-        {(app.status === "interviewing" || app.status === "offer" || newStatus === "interviewing") && (
-          <div className="mt-8 bg-indigo-50 border border-indigo-100 rounded-2xl p-6">
-            <div className="flex justify-between items-center mb-4">
-              <div className="flex gap-3">
-                <CalendarDays className="text-indigo-600" />
-                <div>
-                  <p className="font-semibold text-indigo-900">AI Interview Preparation</p>
-                  <p className="text-sm text-indigo-700 mt-1">
-                    Generate tailored interview questions based on the job requirements.
-                  </p>
-                </div>
-              </div>
-              <button 
-                onClick={handleGeneratePrep}
-                disabled={generatingPrep}
-                className="bg-indigo-600 text-white px-4 py-2 rounded-xl text-sm font-medium hover:bg-indigo-700 disabled:opacity-70 flex items-center gap-2"
-              >
-                {generatingPrep ? <Loader2 className="animate-spin" size={16}/> : "Generate Questions"}
-              </button>
-            </div>
-            
-            {prepQuestions.length > 0 && (
-              <div className="mt-6 space-y-4">
-                {prepQuestions.map((q, idx) => (
-                  <div key={idx} className="bg-white rounded-xl p-4 shadow-sm border border-indigo-50">
-                    <h4 className="font-bold text-indigo-900 mb-2">Q: {q.question}</h4>
-                    <p className="text-sm text-slate-600 leading-relaxed"><strong>Guidance:</strong> {q.guidance}</p>
+          {/* INTERVIEW PREP */}
+          {(app.status === "interviewing" || app.status === "offer" || newStatus === "interviewing") && (
+            <div className="bg-indigo-900 rounded-2xl p-6 md:p-8 shadow-lg text-white">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+                <div className="flex gap-3 items-center">
+                  <div className="p-2 bg-indigo-800 rounded-xl border border-indigo-700 text-indigo-300">
+                    <ChatCircleText size={24} weight="duotone" />
                   </div>
-                ))}
+                  <div>
+                    <h3 className="font-bold text-lg">AI Interview Prep</h3>
+                    <p className="text-sm text-indigo-200 mt-0.5">
+                      Tailored questions for this role.
+                    </p>
+                  </div>
+                </div>
+                <button 
+                  onClick={handleGeneratePrep}
+                  disabled={generatingPrep}
+                  className="bg-white text-indigo-900 px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-indigo-50 active:scale-[0.98] disabled:opacity-70 flex items-center gap-2 transition-all w-full sm:w-auto justify-center"
+                >
+                  {generatingPrep ? <SpinnerGap className="animate-spin text-indigo-600" size={16}/> : "Generate"}
+                </button>
               </div>
-            )}
-          </div>
-        )}
-
+              
+              {prepQuestions.length > 0 && (
+                <div className="space-y-3">
+                  {prepQuestions.map((q, idx) => (
+                    <div key={idx} className="bg-indigo-800/50 rounded-xl p-5 border border-indigo-700/50">
+                      <h4 className="font-bold text-indigo-50 mb-2 leading-relaxed">Q: {q.question}</h4>
+                      <p className="text-sm text-indigo-200 leading-relaxed border-t border-indigo-700/50 pt-2 mt-2">
+                        <strong className="text-indigo-300">Guidance:</strong> {q.guidance}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

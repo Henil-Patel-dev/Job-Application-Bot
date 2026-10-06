@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useParams } from "react-router-dom";
-import { MapPin, Briefcase, IndianRupee, CheckCircle2 } from "lucide-react";
+import { MapPin, Briefcase, CurrencyInr, CheckCircle, ArrowUpRight } from "@phosphor-icons/react";
 import { getJobById } from "../services/jobService";
 import { applyToJob } from "../services/applicationService";
 
@@ -12,7 +12,7 @@ export default function JobDetails() {
   const [tab, setTab] = useState("Overview");
   const [loading, setLoading] = useState(true);
   const [applying, setApplying] = useState(false);
-  const [applyStatus, setApplyStatus] = useState(""); // "success" | "error" | "already"
+  const [applyStatus, setApplyStatus] = useState(""); 
   const [applyMsg, setApplyMsg] = useState("");
   const [error, setError] = useState("");
 
@@ -47,52 +47,87 @@ export default function JobDetails() {
     }
   };
 
-  if (loading) return <div className="text-center text-slate-400 mt-20">Loading...</div>;
-  if (error)   return <div className="text-center text-red-500 mt-20">{error}</div>;
-  if (!job)    return null;
+  if (loading) return (
+    <div className="max-w-6xl mx-auto space-y-5 animate-pulse">
+      <div className="h-40 bg-white border border-slate-200 rounded-2xl p-6" />
+      <div className="grid lg:grid-cols-3 gap-5">
+        <div className="lg:col-span-2 h-96 bg-white border border-slate-200 rounded-2xl" />
+        <div className="h-48 bg-white border border-slate-200 rounded-2xl" />
+      </div>
+    </div>
+  );
 
-  const scoreColor = job.matchScore >= 80 ? "text-green-600" : job.matchScore >= 50 ? "text-yellow-500" : "text-red-500";
+  if (error) return (
+    <div className="max-w-6xl mx-auto p-4 bg-red-50 border border-red-200 rounded-xl text-sm text-red-600">
+      Failed to load job details: {error}
+    </div>
+  );
+  if (!job) return null;
+
+  const scoreColor = (job.matchScore ?? 0) >= 70 ? "text-green-600" : (job.matchScore ?? 0) >= 40 ? "text-amber-600" : "text-slate-500";
 
   return (
-    <div className="max-w-6xl mx-auto">
+    <div className="max-w-6xl mx-auto space-y-5 pb-10">
 
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 md:p-7">
-
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
-          <div>
-            <h1 className="text-2xl font-bold">{job.title}</h1>
-            <p className="text-slate-500 text-sm mt-1">{job.company}</p>
-            <div className="flex flex-wrap gap-4 mt-3 text-sm text-slate-500">
-              <span className="flex items-center gap-1.5"><MapPin size={15} />{job.location}</span>
-              <span className="flex items-center gap-1.5"><Briefcase size={15} />{job.type}</span>
-              {job.salary && <span className="flex items-center gap-1.5"><IndianRupee size={15} />{job.salary}</span>}
+      {/* ── Header Card ── */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 md:p-8 shadow-[0_1px_3px_rgba(15,23,42,0.06)]">
+        <div className="flex flex-col md:flex-row md:items-start justify-between gap-6">
+          <div className="flex-1">
+            <h1 className="text-2xl md:text-3xl font-bold text-slate-900 tracking-tight">{job.title}</h1>
+            <p className="text-indigo-600 font-medium text-sm mt-1">{job.company}</p>
+            
+            <div className="flex flex-wrap gap-x-5 gap-y-2 mt-4 text-sm text-slate-500">
+              {job.location && (
+                <span className="flex items-center gap-1.5">
+                  <MapPin size={16} className="text-slate-400" /> {job.location}
+                </span>
+              )}
+              {job.type && (
+                <span className="flex items-center gap-1.5">
+                  <Briefcase size={16} className="text-slate-400" /> {job.type}
+                </span>
+              )}
+              {job.salary && (
+                <span className="flex items-center gap-1.5">
+                  <CurrencyInr size={16} className="text-slate-400" /> {job.salary}
+                </span>
+              )}
             </div>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex flex-col md:items-end gap-4 shrink-0">
             {job.matchScore != null && (
-              <div className="flex flex-col items-end">
-                <div className="flex items-center gap-1">
-                  <span className={`text-2xl font-bold ${scoreColor}`}>{job.matchScore}%</span>
-                  <span className="text-xs text-slate-400">AI Match</span>
+              <div className="flex flex-col md:items-end gap-1">
+                <div className="flex items-baseline gap-1.5">
+                  <span className={`text-3xl font-bold tracking-tight ${scoreColor}`} style={{ fontFamily: "var(--font-mono)" }}>
+                    {job.matchScore}%
+                  </span>
+                  <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">Match</span>
                 </div>
                 {job.scoreRationale && (
-                  <span className="text-xs italic text-slate-500 max-w-[200px] text-right mt-1">
+                  <p className="text-xs text-slate-500 max-w-[240px] md:text-right leading-relaxed">
                     {job.scoreRationale}
-                  </span>
+                  </p>
                 )}
               </div>
             )}
-            <div className="flex flex-col items-end gap-1">
+
+            <div className="flex flex-col gap-2 w-full md:w-auto mt-2 md:mt-0">
               <button
                 onClick={handleApply}
                 disabled={applying || applyStatus === "success" || applyStatus === "already"}
-                className="bg-blue-600 text-white px-6 py-3 rounded-xl font-medium hover:bg-blue-700 transition disabled:opacity-50"
+                className="
+                  bg-indigo-600 text-white px-8 py-3 rounded-xl font-semibold text-sm
+                  hover:bg-indigo-700
+                  active:scale-[0.98] active:bg-indigo-800
+                  transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed
+                  flex items-center justify-center gap-2
+                "
               >
                 {applying ? "Applying..." : applyStatus === "success" || applyStatus === "already" ? "Applied ✓" : "Apply Now"}
               </button>
               {applyMsg && (
-                <p className={`text-xs ${applyStatus === "success" ? "text-green-600" : "text-red-500"}`}>
+                <p className={`text-xs text-center md:text-right font-medium ${applyStatus === "success" || applyStatus === "already" ? "text-green-600" : "text-red-500"}`}>
                   {applyMsg}
                 </p>
               )}
@@ -100,14 +135,16 @@ export default function JobDetails() {
           </div>
         </div>
 
-        <div className="flex gap-2 mt-6 border-b border-slate-200 overflow-x-auto">
+        {/* ── Tabs ── */}
+        <div className="flex gap-1 mt-8 border-b border-slate-200 overflow-x-auto">
           {tabs.map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
-              className={`px-4 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 -mb-px transition ${
-                tab === t ? "border-blue-600 text-blue-600" : "border-transparent text-slate-500 hover:text-slate-700"
-              }`}
+              className={`
+                px-5 py-3 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors
+                ${tab === t ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300"}
+              `}
             >
               {t}
             </button>
@@ -115,54 +152,66 @@ export default function JobDetails() {
         </div>
       </div>
 
-      <div className="grid lg:grid-cols-3 gap-5 mt-5">
-
-        <div className="lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-6 md:p-7">
-
+      {/* ── Body ── */}
+      <div className="grid lg:grid-cols-3 gap-5">
+        
+        <div className="lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-6 md:p-8 shadow-[0_1px_3px_rgba(15,23,42,0.06)]">
           {tab === "Overview" && (
-            <>
-              <h2 className="font-bold text-lg mb-3">Job Description</h2>
-              <p className="text-sm text-slate-600 leading-7">{job.description}</p>
-            </>
+            <div className="animate-in fade-in duration-300">
+              <h2 className="font-bold text-lg text-slate-900 mb-4">Job Description</h2>
+              <div className="text-sm text-slate-600 leading-loose whitespace-pre-wrap">
+                {job.description || "No description provided."}
+              </div>
+            </div>
           )}
 
           {tab === "Requirements" && (
-            <>
-              <h2 className="font-bold text-lg mb-3">Skills Required</h2>
-              <ul className="space-y-2.5">
-                {job.skills?.map((skill) => (
-                  <li key={skill} className="flex gap-2.5 text-sm text-slate-600">
-                    <CheckCircle2 size={17} className="text-blue-600 shrink-0 mt-0.5" />
-                    {skill}
-                  </li>
-                ))}
-              </ul>
-            </>
+            <div className="animate-in fade-in duration-300">
+              <h2 className="font-bold text-lg text-slate-900 mb-4">Skills Required</h2>
+              {job.skills?.length > 0 ? (
+                <ul className="space-y-3">
+                  {job.skills.map((skill) => (
+                    <li key={skill} className="flex gap-3 text-sm text-slate-700 items-start">
+                      <CheckCircle size={18} weight="fill" className="text-indigo-600 shrink-0 mt-0.5" />
+                      <span className="leading-relaxed">{skill}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-slate-500">No specific skills listed.</p>
+              )}
+            </div>
           )}
 
           {tab === "Company" && (
-            <>
-              <h2 className="font-bold text-lg mb-3">About {job.company}</h2>
-              <p className="text-sm text-slate-600 leading-7">
-                {job.company} is a company with an open position for {job.title}.
+            <div className="animate-in fade-in duration-300">
+              <h2 className="font-bold text-lg text-slate-900 mb-4">About {job.company}</h2>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                {job.company} is an active employer seeking candidates for the {job.title} role.
               </p>
-            </>
+            </div>
           )}
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 h-fit">
-          <h2 className="font-bold text-lg mb-4">Skills Required</h2>
-          <div className="flex flex-wrap gap-2">
-            {job.skills?.map((skill) => (
-              <span key={skill} className="text-xs font-medium bg-slate-100 text-slate-700 px-3 py-1.5 rounded-full">
-                {skill}
-              </span>
-            ))}
+        {/* ── Sidebar ── */}
+        <div className="flex flex-col gap-5">
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-[0_1px_3px_rgba(15,23,42,0.06)] h-fit">
+            <h2 className="font-bold text-base text-slate-900 mb-4">Top Skills</h2>
+            <div className="flex flex-wrap gap-2">
+              {job.skills?.length > 0 ? (
+                job.skills.map((skill) => (
+                  <span key={skill} className="text-[13px] font-medium bg-slate-100 text-slate-700 px-3 py-1.5 rounded-lg border border-slate-200">
+                    {skill}
+                  </span>
+                ))
+              ) : (
+                <span className="text-sm text-slate-500">Not specified</span>
+              )}
+            </div>
           </div>
         </div>
 
       </div>
-
     </div>
   );
 }
