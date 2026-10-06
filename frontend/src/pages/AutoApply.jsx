@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { FloppyDisk, Play, Spinner, Link as LinkIcon, CheckCircle, Copy, RocketLaunch } from "@phosphor-icons/react";
 import { getMyProfile, updateMyProfile } from "../services/userService";
-import { getAutoApplyQueue, applyToJob, runAutoApply } from "../services/applicationService";
+import { getAutoApplyQueue, applyToJob, runAutoApply, enqueueAutoApplyTask, getAutoApplyTasks } from "../services/applicationService";
 import { Link } from "react-router-dom";
 
 export default function AutoApply() {
@@ -20,6 +20,7 @@ export default function AutoApply() {
   
   const [queueLoading, setQueueLoading] = useState(false);
   const [queue, setQueue] = useState([]);
+  const [tasks, setTasks] = useState([]);
   const [runningAgent, setRunningAgent] = useState(false);
   
   const [selectedJob, setSelectedJob] = useState(null);
@@ -29,9 +30,13 @@ export default function AutoApply() {
   const [userData, setUserData] = useState(null);
 
   useEffect(() => {
-    getMyProfile()
-      .then((data) => {
+    Promise.all([
+      getMyProfile(),
+      getAutoApplyTasks().catch(() => [])
+    ])
+      .then(([data, tasksData]) => {
         setUserData(data);
+        setTasks(tasksData);
         if (data.autoApply) {
           setActive(data.autoApply.active ?? false);
           setMaxPerDay(data.autoApply.maxPerDay ?? 20);
@@ -110,12 +115,15 @@ export default function AutoApply() {
   const handleMarkAsApplied = async () => {
     try {
       setApplying(true);
-      await applyToJob(selectedJob._id);
-      alert("Marked as applied!");
+      await enqueueAutoApplyTask(selectedJob._id);
+      alert("Task enqueued for auto application!");
       setQueue(queue.filter(j => j._id !== selectedJob._id));
       setSelectedJob(null);
+      // Refresh tasks
+      const updatedTasks = await getAutoApplyTasks();
+      setTasks(updatedTasks);
     } catch (err) {
-      alert("Failed to record application: " + err.message);
+      alert("Failed to enqueue task: " + err.message);
     } finally {
       setApplying(false);
     }
@@ -230,6 +238,34 @@ export default function AutoApply() {
         </div>
       </div>
       
+      {/* TASK STATUS PANEL */}
+      {tasks.length > 0 && (
+        <div className="mt-8">
+          <h2 className="text-2xl font-bold mb-4">My Application Tasks</h2>
+          <div className="space-y-3">
+            {tasks.map(task => {
+              const statusColors = {
+                'Queued': 'bg-slate-100 text-slate-600',
+                'Applying': 'bg-blue-100 text-blue-700',
+                'Submitted': 'bg-green-100 text-green-700',
+                'Failed': 'bg-red-100 text-red-700',
+                'User Action Required': 'bg-amber-100 text-amber-700',
+              };
+              const badge = statusColors[task.status] || 'bg-slate-100 text-slate-600';
+              return (
+                <div key={task._id} className="bg-white border border-slate-200 rounded-2xl p-4 flex justify-between items-center">
+                  <div>
+                    <h3 className="font-semibold text-base">{task.job?.title || 'Unknown Job'}</h3>
+                    <p className="text-slate-500 text-sm">{task.job?.company} • {task.job?.location}</p>
+                  </div>
+                  <span className={`px-3 py-1 rounded-full text-xs font-semibold ${badge}`}>{task.status}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* CANDIDATE QUEUE */}
       {queue.length > 0 && (
         <div className="mt-8">

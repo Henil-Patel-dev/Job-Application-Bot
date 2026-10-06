@@ -46,3 +46,33 @@ exports.getQueue = async (req, res) => {
     res.status(500).json({ message: 'Server error' });
   }
 };
+
+exports.enqueueTask = async (req, res) => {
+  try {
+    const { jobId } = req.body;
+    const AutoApplyTask = require('../models/AutoApplyTask');
+    const task = await AutoApplyTask.create({
+      user: req.user.id,
+      job: jobId,
+      status: 'Queued',
+      logs: [{ message: 'Task enqueued manually.' }]
+    });
+    res.status(201).json(task);
+  } catch (err) {
+    console.error("Enqueue Task Error:", err);
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+exports.getTasks = async (req, res) => {
+  try {
+    const AutoApplyTask = require('../models/AutoApplyTask');
+    const tasks = await AutoApplyTask.find({ user: req.user.id })
+      .populate('job', 'title company location')
+      .sort({ createdAt: -1 });
+    res.json(tasks);
+  } catch (err) {
+    console.error("Get Tasks Error:", err);
+    res.status(500).json({ message: 'Server error' });
+  }
+};

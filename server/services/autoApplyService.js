@@ -37,11 +37,12 @@ async function executeAutoApply(userId) {
     }
     
     if (score >= minMatchScore) {
-      await Application.create({
+      const AutoApplyTask = require('../models/AutoApplyTask');
+      await AutoApplyTask.create({
         user: userId,
         job: job._id,
-        matchScore: score,
-        scoreRationale: scoreRationale
+        status: 'Queued',
+        logs: [{ message: 'Task enqueued by auto-apply scheduler.' }]
       });
       appliedCount++;
     }

@@ -1,0 +1,16 @@
+const mongoose = require('mongoose');
+
+const autoApplyTaskSchema = new mongoose.Schema({
+  user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  job: { type: mongoose.Schema.Types.ObjectId, ref: 'Job', required: true },
+  status: { 
+    type: String, 
+    enum: ['Queued', 'Applying', 'Submitted', 'Failed', 'User Action Required'], 
+    default: 'Queued' 
+  },
+  logs: [{ message: String, timestamp: { type: Date, default: Date.now } }],
+  screenshotUrl: { type: String, default: null },
+  isCancelled: { type: Boolean, default: false },
+}, { timestamps: true });
+
+module.exports = mongoose.model('AutoApplyTask', autoApplyTaskSchema);

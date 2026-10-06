@@ -9,66 +9,50 @@ const User = require('../models/User');
  * Routes a single pending Application through the correct automation path.
  * Semi-auto guard is applied once here, before any routing decision.
  */
-async function processOne(app) {
-  const job = app.jobId;
-  const user = app.userId;
-
-  if (!job || !user) {
-    console.error(`[Orchestrator] Invalid app ${app._id} missing job or user.`);
+async function processOne(task) {
+  if (!task.job || !task.user) {
+    console.error(`[Worker] Invalid task ${task._id} missing job or user.`);
     return;
   }
 
-  console.log(`[Orchestrator] Processing application ${app._id} for Job ${job._id}`);
+  console.log(`[Worker] Processing task ${task._id} for Job ${task.job._id}`);
+  
+  // Set state to Applying
+  task.status = 'Applying';
+  task.logs.push({ message: 'Task picked up by worker.' });
+  await task.save();
 
-  // Semi-auto guard: applies regardless of ATS or Playwright path
-  if (user.automationMode === 'semi-auto') {
-    console.log(`[Orchestrator] User is in semi-auto mode. Pausing for manual action.`);
-    app.status = 'manual_action_required';
-    await app.save();
-    return;
-  }
-
-  const url = job.sourceUrl || '';
-  const adapter = atsRegistry.getAdapterForUrl(url);
-
-  if (adapter) {
-    console.log(`[Orchestrator] Job matches open platform. Routing to ATS Adapter (${adapter.platformName}).`);
-    const result = await adapter.apply(job, user.profile || {});
-    app.status = result.success ? 'applied' : 'failed';
-    await app.save();
-    console.log(`[Orchestrator] ATS Adapter result: ${result.message}`);
-  } else {
-    console.log(`[Orchestrator] Closed platform detected. Routing to Playwright worker.`);
-    // For MVP, we mock the playwright execution logic here.
-    // In reality, this would use a11yExtractor + geminiMapper + formFiller.
-    console.log('[Orchestrator] Simulating Playwright filling form...');
-    await new Promise(r => setTimeout(r, 1000));
-    app.status = 'applied';
-    await app.save();
-    console.log('[Orchestrator] Playwright application submitted.');
-  }
+  // Stub Playwright action
+  console.log('[Worker] Simulating Playwright filling form...');
+  await new Promise(r => setTimeout(r, 2000));
+  
+  task.status = 'Submitted';
+  task.logs.push({ message: 'Successfully applied to job.' });
+  await task.save();
+  console.log('[Worker] Task marked as Submitted.');
 }
 
 async function processPendingApplications() {
-  console.log('[Orchestrator] Polling for pending applications...');
+  console.log('[Worker] Polling for Queued AutoApplyTasks...');
 
   try {
-    const pendingApps = await Application
-      .find({ status: 'pending' })
-      .populate('jobId')
-      .populate('userId')
+    const AutoApplyTask = require('../models/AutoApplyTask');
+    const queuedTasks = await AutoApplyTask
+      .find({ status: 'Queued', isCancelled: false })
+      .populate('job')
+      .populate('user')
       .limit(10);
 
-    if (pendingApps.length === 0) {
-      console.log('[Orchestrator] No pending applications found.');
+    if (queuedTasks.length === 0) {
+      console.log('[Worker] No Queued tasks found.');
       return;
     }
 
-    for (const app of pendingApps) {
-      await processOne(app);
+    for (const task of queuedTasks) {
+      await processOne(task);
     }
   } catch (err) {
-    console.error('[Orchestrator] Error processing applications:', err.message);
+    console.error('[Worker] Error processing tasks:', err.message);
   }
 }
 

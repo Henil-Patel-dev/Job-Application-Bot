@@ -73,6 +73,31 @@ export const getAutoApplyQueue = async () => {
   return res.json();
 };
 
+export const enqueueAutoApplyTask = async (jobId) => {
+  const res = await fetch(`${API}/auto-apply/task`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify({ jobId })
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || 'Failed to enqueue task.');
+  }
+  return res.json();
+};
+
+export const getAutoApplyTasks = async () => {
+  const res = await fetch(`${API}/auto-apply/tasks`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || 'Failed to fetch tasks.');
+  }
+  return res.json();
+};
+
+
 export const recordApplicationOutcome = async (id, status, outcomeNote) => {
   const res = await fetch(`${API}/applications/${id}/outcome`, {
     method: 'PATCH',
