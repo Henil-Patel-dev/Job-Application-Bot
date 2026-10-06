@@ -1,6 +1,7 @@
 const atsRegistry = require('./ats/index');
 require('../models/Job');
 const User = require('../models/User');
+const Resume = require('../models/Resume');
 const { runPlaywrightApply } = require('./playwrightRunner');
 
 const API_BASE = process.env.MAIN_API_URL || 'http://localhost:5001/api';
@@ -52,9 +53,25 @@ async function processOne(task) {
   const jobUrl = task.job.sourceUrl || '';
   console.log(`[Worker] Launching Playwright for: ${jobUrl || 'no URL, using stub'}`);
 
+  // Build user profile for form filling
+  const resume = await Resume.findOne({ user: userId });
+  const userProfile = {
+    name:     task.user.name  || '',
+    email:    task.user.email || '',
+    phone:    task.user.phone || '',
+    skills:   resume?.skills  || [],
+    summary:  resume?.summary || '',
+    // resume text used for LLM context, not for file upload
+    extractedText: resume?.extractedText || '',
+  };
+  // Resume file path — stored by the resume upload route under /uploads/resumes/
+  const resumeLocalPath = resume?.fileUrl
+    ? require('path').join(__dirname, '../../server', resume.fileUrl.replace(/^\//, ''))
+    : null;
+
   let result = { success: false, screenshotPath: null, message: 'No URL provided for job.' };
   if (jobUrl) {
-    result = await runPlaywrightApply(jobUrl);
+    result = await runPlaywrightApply(jobUrl, userProfile, resumeLocalPath);
   }
 
   const finalStatus = result.success ? 'Submitted' : 'Failed';

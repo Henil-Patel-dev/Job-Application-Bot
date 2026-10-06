@@ -13,6 +13,7 @@
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
+const { fillForm } = require('./ai/formFiller');
 
 const SCREENSHOT_DIR = path.join(__dirname, '../../screenshots');
 
@@ -24,9 +25,12 @@ function ensureScreenshotDir() {
 
 /**
  * Submits a job application via Playwright with network interception.
+ * @param {string} jobUrl
+ * @param {Object} userProfile - user profile fields for form filling
+ * @param {string|null} resumeLocalPath - absolute path to resume PDF
  * Returns: { success: boolean, screenshotPath: string|null, message: string }
  */
-async function runPlaywrightApply(jobUrl, userProfile = {}) {
+async function runPlaywrightApply(jobUrl, userProfile = {}, resumeLocalPath = null) {
   ensureScreenshotDir();
 
   let browser = null;
@@ -36,7 +40,6 @@ async function runPlaywrightApply(jobUrl, userProfile = {}) {
     const page = await context.newPage();
 
     // --- Network Interception ---
-    // Capture any XHR/fetch to submit/apply endpoints as proof of submission
     let submissionCaptured = false;
     page.on('response', async (response) => {
       const url = response.url();
@@ -55,9 +58,11 @@ async function runPlaywrightApply(jobUrl, userProfile = {}) {
 
     await page.goto(jobUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
 
-    // Stub: real form filling happens in Ticket 04.
-    // For now, wait briefly to simulate user interaction.
-    await page.waitForTimeout(1500);
+    // --- Hybrid LLM Form Filling ---
+    await fillForm(page, userProfile, resumeLocalPath);
+
+    // Wait briefly for any async submission triggered by form filling
+    await page.waitForTimeout(2000);
 
     // Capture screenshot receipt
     const screenshotFilename = `receipt_${Date.now()}.png`;
@@ -69,7 +74,7 @@ async function runPlaywrightApply(jobUrl, userProfile = {}) {
       screenshotPath: `/screenshots/${screenshotFilename}`,
       message: submissionCaptured
         ? 'Submission confirmed via network interception.'
-        : 'Reached application page — no submission POST detected (form was not auto-submitted).',
+        : 'Reached application page — form filled but no submission POST detected.',
     };
   } catch (err) {
     console.error('[Playwright] Error during apply:', err.message);
