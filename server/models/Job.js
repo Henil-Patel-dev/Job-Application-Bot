@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { computeJobHash } = require('../utils/jobHash');
 
 const jobSchema = new mongoose.Schema({
   title:       { type: String, required: true },
@@ -10,6 +11,8 @@ const jobSchema = new mongoose.Schema({
   salary:      String,
   source:      String,
   sourceUrl:   String,
+  jobHash:     { type: String, unique: true, sparse: true },
+  scrapedAt:   { type: Date },
   postedAt:    { type: Date, default: Date.now },
   createdBy:   { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
 });

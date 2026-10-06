@@ -2,6 +2,7 @@ const cron = require('node-cron');
 const User = require('../models/User');
 const Job = require('../models/Job');
 const scraper = require('../utils/scraper');
+const { computeJobHash } = require('../utils/jobHash');
 
 const DEFAULT_KEYWORDS = [
   'software engineer',
@@ -43,8 +44,13 @@ async function runJobRefresh() {
         const freshJobs = await scraper.scrape('freehire', query, '');
 
         for (const jobData of freshJobs) {
+          const jobHash = computeJobHash(
+            jobData.title,
+            jobData.company,
+            jobData.location || 'Remote'
+          );
           await Job.findOneAndUpdate(
-            { title: jobData.title, company: jobData.company },
+            { jobHash },
             {
               $setOnInsert: { postedAt: new Date() },
               $set: {
@@ -57,6 +63,8 @@ async function runJobRefresh() {
                 salary:      jobData.salary || '',
                 source:      jobData.source || 'freehire',
                 sourceUrl:   jobData.sourceUrl || '',
+                jobHash,
+                scrapedAt:   new Date(),
               },
             },
             { upsert: true }
