@@ -37,6 +37,17 @@ async function processOne(task) {
   await task.save();
   await notifyAPI(userId, task._id, 'Applying', 'Task picked up by worker.');
 
+  // --- Database Checkpoint: check for cancellation before starting browser ---
+  const AutoApplyTask = require('../models/AutoApplyTask');
+  const freshTask = await AutoApplyTask.findById(task._id);
+  if (!freshTask || freshTask.isCancelled) {
+    console.log(`[Worker] Task ${task._id} was cancelled. Aborting.`);
+    task.status = 'Failed';
+    task.logs.push({ message: 'Cancelled by user before Playwright launch.' });
+    await task.save();
+    return;
+  }
+
   // Playwright execution with real network interception
   const jobUrl = task.job.sourceUrl || '';
   console.log(`[Worker] Launching Playwright for: ${jobUrl || 'no URL, using stub'}`);

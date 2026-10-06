@@ -132,6 +132,10 @@ async function start() {
   cron.schedule('*/5 * * * *', processPendingApplications);
   console.log('[Orchestrator] Cron scheduled: every 5 minutes.');
 
+  const { sweepStaleTasks } = require('./utils/staleTaskSweeper');
+  cron.schedule('*/15 * * * *', sweepStaleTasks);
+  console.log('[Sweeper] Cron scheduled: every 15 minutes.');
+
   // Run immediately on startup (in the background so it doesn't block if we added more code)
   runScrapeCycle().catch(err => console.error(err));
   processPendingApplications().catch(err => console.error(err));

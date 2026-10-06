@@ -98,6 +98,18 @@ export const getAutoApplyTasks = async () => {
 };
 
 
+export const cancelAutoApplyTask = async (taskId) => {
+  const res = await fetch(`${API}/auto-apply/task/${taskId}/cancel`, {
+    method: 'PATCH',
+    headers: authHeaders(),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || 'Failed to cancel task.');
+  }
+  return res.json();
+};
+
 export const recordApplicationOutcome = async (id, status, outcomeNote) => {
   const res = await fetch(`${API}/applications/${id}/outcome`, {
     method: 'PATCH',

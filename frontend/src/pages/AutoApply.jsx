@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { FloppyDisk, Play, Spinner, Link as LinkIcon, CheckCircle, Copy, RocketLaunch } from "@phosphor-icons/react";
 import { getMyProfile, updateMyProfile } from "../services/userService";
-import { getAutoApplyQueue, applyToJob, runAutoApply, enqueueAutoApplyTask, getAutoApplyTasks } from "../services/applicationService";
+import { getAutoApplyQueue, applyToJob, runAutoApply, enqueueAutoApplyTask, getAutoApplyTasks, cancelAutoApplyTask } from "../services/applicationService";
 import { Link } from "react-router-dom";
 
 export default function AutoApply() {
@@ -285,6 +285,21 @@ export default function AutoApply() {
                       >
                         View Receipt ↗
                       </a>
+                    )}
+                    {['Queued', 'Applying'].includes(task.status) && (
+                      <button
+                        onClick={async () => {
+                          try {
+                            await cancelAutoApplyTask(task._id);
+                            setTasks(prev => prev.map(t => t._id === task._id ? { ...t, isCancelled: true, status: 'Failed' } : t));
+                          } catch (err) {
+                            alert('Cancel failed: ' + err.message);
+                          }
+                        }}
+                        className="text-xs text-red-500 hover:text-red-700 font-medium"
+                      >
+                        Cancel
+                      </button>
                     )}
                     <span className={`px-3 py-1 rounded-full text-xs font-semibold ${badge}`}>{task.status}</span>
                   </div>

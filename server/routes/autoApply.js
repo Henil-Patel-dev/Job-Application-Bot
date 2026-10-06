@@ -6,6 +6,20 @@ const { addClient, removeClient, notifyUser } = require('../utils/sseManager');
 router.post('/queue', auth, getQueue);
 router.post('/task', auth, enqueueTask);
 router.get('/tasks', auth, getTasks);
+router.patch('/task/:id/cancel', auth, async (req, res) => {
+  try {
+    const AutoApplyTask = require('../models/AutoApplyTask');
+    const task = await AutoApplyTask.findOneAndUpdate(
+      { _id: req.params.id, user: req.user.id },
+      { isCancelled: true },
+      { new: true }
+    );
+    if (!task) return res.status(404).json({ message: 'Task not found' });
+    res.json({ ok: true, task });
+  } catch (err) {
+    res.status(500).json({ message: 'Server error' });
+  }
+});
 
 // Internal webhook: worker posts here when task state changes.
 // Guarded by a shared secret (WORKER_SECRET) instead of JWT.
