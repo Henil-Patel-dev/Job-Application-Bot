@@ -1,42 +1,37 @@
 const { computeJobHash } = require('../../jobHash');
+const { SKILLS_LIST } = require('../../skillsList');
 
 /**
- * LinkedIn Scraper Adapter — list scrape (job stubs).
+ * LinkedIn Scraper Adapter — with Lazy Enrichment (T4).
  *
- * Scrapes LinkedIn's public job search results page anonymously (no login).
- * Returns job stubs: title, company, location, sourceUrl.
- * Description is a placeholder — Lazy Enrichment in T4 fills it in.
+ * Phase 1: Scrape the job search list page → job stubs (title, company, location, sourceUrl).
+ * Phase 2: For each stub, navigate to its detail page and extract the full description.
+ *          3–5 second randomised delay between each detail page request.
  *
- * Rate limiting: randomised 2-4s delay between keyword searches.
- * Browser is launched once per fetch() call and closed on completion.
+ * Runs anonymously — no login required. Public LinkedIn job pages only.
  */
 
 const LINKEDIN_BASE_URL = 'https://www.linkedin.com/jobs/search';
 
-/**
- * @param {number} ms
- */
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-/**
- * @param {number} min
- * @param {number} max
- */
-function randomDelay(min = 2000, max = 4000) {
+function randomDelay(min = 3000, max = 5000) {
   return sleep(Math.floor(Math.random() * (max - min + 1)) + min);
 }
 
 /**
- * Launch a Puppeteer browser appropriate for the current environment.
- * Uses @sparticuz/chromium on Linux (Render), falls back to local Chromium
- * (via PUPPETEER_EXECUTABLE_PATH or system Chrome) on macOS/Windows dev.
+ * Extract skills from a text blob by matching against SKILLS_LIST (case-insensitive).
  */
+function extractSkills(text) {
+  const lower = text.toLowerCase();
+  return SKILLS_LIST.filter(skill => lower.includes(skill.toLowerCase()));
+}
+
 async function launchBrowser() {
   const puppeteer = require('puppeteer-core');
 
-  // Linux (Render deployment) — use the pre-built Chromium binary
   if (process.platform === 'linux') {
     const chromium = require('@sparticuz/chromium');
     return puppeteer.launch({
@@ -47,7 +42,6 @@ async function launchBrowser() {
     });
   }
 
-  // Local dev (macOS / Windows) — use system Chrome or Chromium
   const executablePath =
     process.env.PUPPETEER_EXECUTABLE_PATH ||
     (process.platform === 'darwin'
@@ -62,84 +56,115 @@ async function launchBrowser() {
 }
 
 /**
- * Scrape the LinkedIn job search list page for a single keyword + location.
- * Returns an array of job stub objects (no description — filled in by T4).
- *
- * @param {string} keyword
- * @param {string} location
- * @returns {Promise<object[]>}
+ * Phase 1: Scrape the list page and return job stubs.
  */
-async function fetchStubs(browser, keyword, location) {
-  const page = await browser.newPage();
-
-  // Minimal stealth: set a plausible user agent
-  await page.setUserAgent(
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ' +
-    '(KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36'
-  );
-
+async function fetchStubs(page, keyword, location) {
   const url = new URL(LINKEDIN_BASE_URL);
   url.searchParams.set('keywords', keyword);
   url.searchParams.set('location', location);
-  url.searchParams.set('f_TPR', 'r86400'); // posted in the last 24h
+  url.searchParams.set('f_TPR', 'r86400'); // last 24 hours
   url.searchParams.set('position', '1');
   url.searchParams.set('pageNum', '0');
 
+  await page.goto(url.toString(), { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.waitForSelector('.job-search-card', { timeout: 15000 }).catch(() => {});
+
+  return page.evaluate(() => {
+    const cards = Array.from(document.querySelectorAll('.job-search-card'));
+    return cards.map(card => ({
+      title:     card.querySelector('.base-search-card__title')?.textContent?.trim() || '',
+      company:   card.querySelector('.base-search-card__subtitle')?.textContent?.trim() || '',
+      location:  card.querySelector('.job-search-card__location')?.textContent?.trim() || '',
+      sourceUrl: card.querySelector('a.base-card__full-link')?.href || '',
+    })).filter(j => j.title && j.company && j.sourceUrl);
+  });
+}
+
+/**
+ * Phase 2: Navigate to each job's detail page and extract the description.
+ * Returns the description string, or null on failure.
+ */
+async function fetchDescription(page, sourceUrl) {
   try {
-    await page.goto(url.toString(), { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.goto(sourceUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.waitForSelector('.description__text', { timeout: 10000 }).catch(() => {});
 
-    // Wait for job cards to appear (LinkedIn's public page selector)
-    await page.waitForSelector('.job-search-card', { timeout: 15000 }).catch(() => {
-      // Selector may change; if not found, we return []
+    return page.evaluate(() => {
+      // LinkedIn uses different selectors depending on job page variant
+      const el =
+        document.querySelector('.description__text') ||
+        document.querySelector('.show-more-less-html__markup') ||
+        document.querySelector('[class*="description"]');
+      return el?.innerText?.trim() || null;
     });
-
-    const stubs = await page.evaluate(() => {
-      const cards = Array.from(document.querySelectorAll('.job-search-card'));
-      return cards.map(card => {
-        const title = card.querySelector('.base-search-card__title')?.textContent?.trim() || '';
-        const company = card.querySelector('.base-search-card__subtitle')?.textContent?.trim() || '';
-        const location = card.querySelector('.job-search-card__location')?.textContent?.trim() || '';
-        const sourceUrl = card.querySelector('a.base-card__full-link')?.href || '';
-        return { title, company, location, sourceUrl };
-      }).filter(j => j.title && j.company);
-    });
-
-    return stubs;
-  } finally {
-    await page.close();
+  } catch (err) {
+    console.error(`[LinkedIn Adapter] Description fetch failed for ${sourceUrl}:`, err.message);
+    return null;
   }
 }
 
 /**
- * Main adapter entry point — called by the scraper registry.
- *
- * @param {string} keyword
- * @param {string} location
- * @returns {Promise<object[]>}
+ * Main adapter entry point.
  */
 exports.fetch = async function fetch(keyword, location) {
   let browser;
+  const results = [];
+
   try {
     browser = await launchBrowser();
-    const stubs = await fetchStubs(browser, keyword, location);
+    const listPage = await browser.newPage();
+    await listPage.setUserAgent(
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ' +
+      '(KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36'
+    );
 
-    return stubs.map(stub => ({
-      title:       stub.title,
-      company:     stub.company,
-      location:    stub.location || location,
-      type:        'Full-time',
-      description: 'Full description loading...',
-      skills:      [],
-      salary:      '',
-      source:      'linkedin',
-      sourceUrl:   stub.sourceUrl,
-      jobHash:     computeJobHash(stub.title, stub.company, stub.location || location),
-      scrapedAt:   new Date(),
-    }));
+    // Phase 1: get stubs
+    const stubs = await fetchStubs(listPage, keyword, location).catch(err => {
+      console.error('[LinkedIn Adapter] List scrape failed:', err.message);
+      return [];
+    });
+    await listPage.close();
+
+    console.log(`[LinkedIn Adapter] Found ${stubs.length} stubs for "${keyword}".`);
+
+    // Phase 2: enrich each stub with a full description
+    const detailPage = await browser.newPage();
+    await detailPage.setUserAgent(
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ' +
+      '(KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36'
+    );
+
+    for (const stub of stubs) {
+      const description = await fetchDescription(detailPage, stub.sourceUrl);
+      const resolvedDescription = description || 'No description available.';
+      const resolvedLocation = stub.location || location;
+
+      results.push({
+        title:       stub.title,
+        company:     stub.company,
+        location:    resolvedLocation,
+        type:        'Full-time',
+        description: resolvedDescription,
+        skills:      extractSkills(resolvedDescription),
+        salary:      '',
+        source:      'linkedin',
+        sourceUrl:   stub.sourceUrl,
+        jobHash:     computeJobHash(stub.title, stub.company, resolvedLocation),
+        scrapedAt:   new Date(),
+      });
+
+      // Throttle between detail page requests (3–5s randomised delay)
+      await randomDelay();
+    }
+
+    await detailPage.close();
+    console.log(`[LinkedIn Adapter] Enriched ${results.length} jobs for "${keyword}".`);
   } catch (err) {
-    console.error('[LinkedIn Adapter] Error during list scrape:', err.message);
-    return [];
+    console.error('[LinkedIn Adapter] Fatal error:', err.message);
+    // Return whatever we collected before the failure — partial > empty
   } finally {
     if (browser) await browser.close();
   }
+
+  return results;
 };
