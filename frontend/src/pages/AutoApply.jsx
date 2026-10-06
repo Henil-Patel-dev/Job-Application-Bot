@@ -55,6 +55,23 @@ export default function AutoApply() {
       .finally(() => setLoading(false));
   }, []);
 
+  // Subscribe to SSE stream for real-time task status updates
+  useEffect(() => {
+    const token = localStorage.getItem('authToken');
+    if (!token) return;
+    const API = import.meta.env.VITE_API_URL;
+    const es = new EventSource(`${API}/auto-apply/stream?token=${token}`);
+    es.onmessage = (e) => {
+      try {
+        const { taskId, status } = JSON.parse(e.data);
+        if (!taskId) return;
+        setTasks(prev => prev.map(t => t._id === taskId ? { ...t, status } : t));
+      } catch (_) { /* malformed — ignore */ }
+    };
+    return () => es.close();
+  }, []);
+
+
   const handleSave = async () => {
     try {
       setSaving(true);
