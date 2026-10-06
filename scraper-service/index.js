@@ -7,7 +7,9 @@ const { computeJobHash } = require('./utils/jobHash');
 const scraperRegistry = require('./utils/scraper/index');
 
 // ─── Register adapters ────────────────────────────────────────────────────────
-// T3 will register the LinkedIn adapter here. Empty registry = 0 jobs per cycle.
+const linkedinAdapter = require('./utils/scraper/adapters/linkedinAdapter');
+scraperRegistry.register('linkedin', linkedinAdapter);
+
 
 // ─── Scrape Cycle ─────────────────────────────────────────────────────────────
 const KEYWORDS = ['software engineer', 'backend developer', 'frontend developer'];
