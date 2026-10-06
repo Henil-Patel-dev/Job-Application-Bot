@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { FloppyDisk, Play, Spinner, Link as LinkIcon, CheckCircle, Copy, RocketLaunch } from "@phosphor-icons/react";
 import { getMyProfile, updateMyProfile } from "../services/userService";
-import { getAutoApplyQueue, applyToJob, runAutoApply, enqueueAutoApplyTask, getAutoApplyTasks, cancelAutoApplyTask } from "../services/applicationService";
+import { getAutoApplyQueue, applyToJob, runAutoApply, enqueueAutoApplyTask, getAutoApplyTasks, cancelAutoApplyTask, resumeAutoApplyTask } from "../services/applicationService";
 import { Link } from "react-router-dom";
 
 export default function AutoApply() {
@@ -285,6 +285,21 @@ export default function AutoApply() {
                       >
                         View Receipt ↗
                       </a>
+                    )}
+                    {task.status === 'User Action Required' && (
+                      <button
+                        onClick={async () => {
+                          try {
+                            await resumeAutoApplyTask(task._id);
+                            setTasks(prev => prev.map(t => t._id === task._id ? { ...t, status: 'Queued' } : t));
+                          } catch (err) {
+                            alert('Resume failed: ' + err.message);
+                          }
+                        }}
+                        className="text-xs text-blue-600 hover:text-blue-800 font-medium"
+                      >
+                        Resume
+                      </button>
                     )}
                     {['Queued', 'Applying'].includes(task.status) && (
                       <button

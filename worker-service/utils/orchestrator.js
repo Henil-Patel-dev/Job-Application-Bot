@@ -71,8 +71,26 @@ async function processOne(task) {
 
   let result = { success: false, screenshotPath: null, message: 'No URL provided for job.' };
   if (jobUrl) {
-    result = await runPlaywrightApply(jobUrl, userProfile, resumeLocalPath);
+    result = await runPlaywrightApply(
+      jobUrl,
+      userProfile,
+      resumeLocalPath,
+      task.encryptedCookies || null,
+      // onCaptchaDetected: update status and store partial cookies
+      async (encCookies) => {
+        task.status = 'User Action Required';
+        if (encCookies) task.encryptedCookies = encCookies;
+        task.logs.push({ message: 'Captcha/login wall detected. Waiting for user.' });
+        await task.save();
+        await notifyAPI(userId, task._id, 'User Action Required', 'Captcha/login wall detected.');
+      }
+    );
   }
+
+  // If runner returned User Action Required, we already saved that state above
+  if (result.requiresUserAction) return;
+
+  if (result.encryptedCookies) task.encryptedCookies = result.encryptedCookies;
 
   const finalStatus = result.success ? 'Submitted' : 'Failed';
   task.status = finalStatus;

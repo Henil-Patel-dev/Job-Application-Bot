@@ -21,6 +21,22 @@ router.patch('/task/:id/cancel', auth, async (req, res) => {
   }
 });
 
+// Re-queue a paused 'User Action Required' task after the user solves the captcha
+router.patch('/task/:id/resume', auth, async (req, res) => {
+  try {
+    const AutoApplyTask = require('../models/AutoApplyTask');
+    const task = await AutoApplyTask.findOneAndUpdate(
+      { _id: req.params.id, user: req.user.id, status: 'User Action Required' },
+      { status: 'Queued', $push: { logs: { message: 'Re-queued by user after captcha resolution.' } } },
+      { new: true }
+    );
+    if (!task) return res.status(404).json({ message: 'Task not found or not in User Action Required state.' });
+    res.json({ ok: true, task });
+  } catch (err) {
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 // Internal webhook: worker posts here when task state changes.
 // Guarded by a shared secret (WORKER_SECRET) instead of JWT.
 router.post('/notify', (req, res) => {

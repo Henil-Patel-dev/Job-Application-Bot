@@ -110,6 +110,18 @@ export const cancelAutoApplyTask = async (taskId) => {
   return res.json();
 };
 
+export const resumeAutoApplyTask = async (taskId) => {
+  const res = await fetch(`${API}/auto-apply/task/${taskId}/resume`, {
+    method: 'PATCH',
+    headers: authHeaders(),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || 'Failed to resume task.');
+  }
+  return res.json();
+};
+
 export const recordApplicationOutcome = async (id, status, outcomeNote) => {
   const res = await fetch(`${API}/applications/${id}/outcome`, {
     method: 'PATCH',

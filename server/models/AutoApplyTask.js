@@ -10,6 +10,7 @@ const autoApplyTaskSchema = new mongoose.Schema({
   },
   logs: [{ message: String, timestamp: { type: Date, default: Date.now } }],
   screenshotUrl: { type: String, default: null },
+  encryptedCookies: { type: String, default: null },
   isCancelled: { type: Boolean, default: false },
 }, { timestamps: true });
 
