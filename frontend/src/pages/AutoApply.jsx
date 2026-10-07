@@ -28,6 +28,9 @@ export default function AutoApply() {
   const [formData, setFormData] = useState({ name: '', email: '', phone: '', linkedin: '' });
   
   const [userData, setUserData] = useState(null);
+  
+  const [expandedLogs, setExpandedLogs] = useState({});
+  const toggleLogs = (id) => setExpandedLogs(prev => ({ ...prev, [id]: !prev[id] }));
 
   useEffect(() => {
     Promise.all([
@@ -63,9 +66,16 @@ export default function AutoApply() {
     const es = new EventSource(`${API}/auto-apply/stream?token=${token}`);
     es.onmessage = (e) => {
       try {
-        const { taskId, status } = JSON.parse(e.data);
+        const { taskId, status, log } = JSON.parse(e.data);
         if (!taskId) return;
-        setTasks(prev => prev.map(t => t._id === taskId ? { ...t, status } : t));
+        setTasks(prev => prev.map(t => {
+          if (t._id !== taskId) return t;
+          const newLogs = [...(t.logs || [])];
+          if (log) {
+            newLogs.push({ message: log, timestamp: new Date().toISOString() });
+          }
+          return { ...t, status, logs: newLogs };
+        }));
       } catch (_) { /* malformed — ignore */ }
     };
     return () => es.close();
@@ -269,54 +279,119 @@ export default function AutoApply() {
                 'User Action Required': 'bg-amber-100 text-amber-700',
               };
               const badge = statusColors[task.status] || 'bg-slate-100 text-slate-600';
+              const latestLog = task.logs?.length > 0 ? task.logs[task.logs.length - 1] : null;
+              
               return (
-                <div key={task._id} className="bg-white border border-slate-200 rounded-2xl p-4 flex justify-between items-center">
-                  <div>
-                    <h3 className="font-semibold text-base">{task.job?.title || 'Unknown Job'}</h3>
-                    <p className="text-slate-500 text-sm">{task.job?.company} • {task.job?.location}</p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    {task.screenshotUrl && (
-                      <a
-                        href={`${import.meta.env.VITE_WORKER_URL}${task.screenshotUrl}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-xs text-indigo-600 hover:underline font-medium"
-                      >
-                        View Receipt ↗
-                      </a>
-                    )}
-                    {task.status === 'User Action Required' && (
-                      <button
-                        onClick={async () => {
-                          try {
-                            await resumeAutoApplyTask(task._id);
-                            setTasks(prev => prev.map(t => t._id === task._id ? { ...t, status: 'Queued' } : t));
-                          } catch (err) {
-                            alert('Resume failed: ' + err.message);
-                          }
-                        }}
-                        className="text-xs text-blue-600 hover:text-blue-800 font-medium"
-                      >
-                        Resume
-                      </button>
-                    )}
-                    {['Queued', 'Applying'].includes(task.status) && (
-                      <button
-                        onClick={async () => {
-                          try {
-                            await cancelAutoApplyTask(task._id);
-                            setTasks(prev => prev.map(t => t._id === task._id ? { ...t, isCancelled: true, status: 'Failed' } : t));
-                          } catch (err) {
-                            alert('Cancel failed: ' + err.message);
-                          }
-                        }}
-                        className="text-xs text-red-500 hover:text-red-700 font-medium"
-                      >
-                        Cancel
-                      </button>
-                    )}
+                <div key={task._id} className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col">
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <h3 className="font-semibold text-base text-slate-900">{task.job?.title || 'Unknown Job'}</h3>
+                      <p className="text-slate-500 text-sm mt-0.5">{task.job?.company} • {task.job?.location}</p>
+                    </div>
                     <span className={`px-3 py-1 rounded-full text-xs font-semibold ${badge}`}>{task.status}</span>
+                  </div>
+                  
+                  {/* Action Row & Inline Live Status */}
+                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mt-5 pt-4 border-t border-slate-100 gap-4">
+                    <div className="flex items-center gap-3 overflow-hidden w-full sm:w-auto">
+                      {['Queued', 'Applying'].includes(task.status) && (
+                        <div className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse shrink-0" />
+                      )}
+                      <span className="text-sm text-slate-500 truncate max-w-xs md:max-w-md italic" title={latestLog?.message || 'Waiting for agent to initialize...'}>
+                        {latestLog ? latestLog.message : 'Waiting for agent to initialize...'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-4 shrink-0">
+                      {task.screenshotUrl && (
+                        <a
+                          href={`${import.meta.env.VITE_WORKER_URL}${task.screenshotUrl}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-xs text-indigo-600 hover:text-indigo-800 font-medium transition-colors"
+                        >
+                          View Receipt ↗
+                        </a>
+                      )}
+                      {task.status === 'User Action Required' && (
+                        <button
+                          onClick={async () => {
+                            try {
+                              await resumeAutoApplyTask(task._id);
+                              setTasks(prev => prev.map(t => t._id === task._id ? { ...t, status: 'Queued' } : t));
+                            } catch (err) {
+                              alert('Resume failed: ' + err.message);
+                            }
+                          }}
+                          className="text-xs text-blue-600 hover:text-blue-800 font-medium transition-colors"
+                        >
+                          Resume
+                        </button>
+                      )}
+                      {['Queued', 'Applying'].includes(task.status) && (
+                        <button
+                          onClick={async () => {
+                            try {
+                              await cancelAutoApplyTask(task._id);
+                              setTasks(prev => prev.map(t => t._id === task._id ? { ...t, isCancelled: true, status: 'Failed' } : t));
+                            } catch (err) {
+                              alert('Cancel failed: ' + err.message);
+                            }
+                          }}
+                          className="text-xs text-red-500 hover:text-red-700 font-medium transition-colors"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                      <button 
+                        onClick={() => toggleLogs(task._id)}
+                        className="text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors flex items-center gap-1 select-none bg-slate-50 hover:bg-slate-100 px-3 py-1.5 rounded-lg"
+                      >
+                        {expandedLogs[task._id] ? 'Hide Timeline' : 'View Timeline'}
+                      </button>
+                    </div>
+                  </div>
+                  
+                  {/* Soft Timeline Accordion */}
+                  <div 
+                    className={`grid transition-all duration-400 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                      expandedLogs[task._id] ? "grid-rows-[1fr] opacity-100 mt-4" : "grid-rows-[0fr] opacity-0"
+                    }`}
+                  >
+                    <div className="overflow-hidden">
+                      <div className="bg-slate-50 rounded-xl p-5 border border-slate-100 max-h-[250px] overflow-y-auto">
+                        <div className="flex flex-col relative ml-2">
+                          {/* Vertical line connecting dots */}
+                          <div className="absolute left-[7px] top-3 bottom-3 w-px bg-slate-200"></div>
+                          
+                          {task.logs?.length > 0 ? (
+                            task.logs.map((l, i) => {
+                              const isLatest = i === task.logs.length - 1;
+                              const isPulsing = isLatest && ['Queued', 'Applying'].includes(task.status);
+                              return (
+                                <div key={i} className="flex gap-4 relative z-10 mb-4 last:mb-0 items-start">
+                                  <div className={`w-4 h-4 rounded-full border-[3px] border-slate-50 shrink-0 mt-0.5 ${
+                                    isPulsing ? 'bg-indigo-500 ring-2 ring-indigo-200 animate-pulse' : 'bg-slate-300'
+                                  }`} />
+                                  <div className="flex flex-col pt-0.5">
+                                    <span className={`text-[13px] ${isLatest ? 'text-slate-900 font-semibold' : 'text-slate-600'}`}>
+                                      {l.message}
+                                    </span>
+                                    <span className="text-[10px] text-slate-400 font-medium tracking-wide mt-0.5">
+                                      {new Date(l.timestamp).toLocaleTimeString([], { hour12: true, hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                                    </span>
+                                  </div>
+                                </div>
+                              );
+                            })
+                          ) : (
+                            <div className="flex gap-4 relative z-10">
+                              <div className="w-4 h-4 rounded-full border-[3px] border-slate-50 shrink-0 mt-0.5 bg-slate-200" />
+                              <span className="text-sm text-slate-500 italic pt-0.5">Waiting for task start...</span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </div>
               );

@@ -170,3 +170,6 @@ frontend/README.md
 
 # Deployment config (may contain sensitive defaults)
 server/render.yaml
+
+# Agent scratch / planning docs (specs, grill sessions, notes — not production code)
+.scratch/
