@@ -55,14 +55,14 @@ exports.createResume = async (req, res) => {
     try {
       const { GoogleGenAI } = require('@google/genai');
       if (process.env.GEMINI_API_KEY) {
-        const genai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+        const genai = new GoogleGenAI({});
         const prompt = `Extract the following details from this resume text: name, email, phone, location, a short professional headline, and a short summary (about).
         Return ONLY a raw JSON object with these keys: "name", "email", "phone", "location", "headline", "about". Leave empty string if not found. Do not include markdown formatting.
         Resume text:
         ${extractedText.substring(0, 3000)}`;
         
         const result = await genai.models.generateContent({
-          model: 'gemini-2.5-flash',
+          model: 'gemini-3.8-flash',
           contents: prompt,
         });
         let text = result.text.trim();
