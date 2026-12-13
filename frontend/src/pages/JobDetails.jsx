@@ -86,7 +86,14 @@ export default function JobDetails() {
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-6">
           <div className="flex-1">
             <h1 className="text-2xl md:text-3xl font-bold text-slate-900 tracking-tight">{job.title}</h1>
-            <p className="text-indigo-600 font-medium text-sm mt-1">{job.company}</p>
+            <div className="flex items-center gap-2.5 mt-1">
+              <p className="text-indigo-600 font-medium text-sm">{job.company}</p>
+              {job.source && (
+                <span className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full capitalize ${['greenhouse', 'lever'].includes(job.source) ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
+                  {job.source}
+                </span>
+              )}
+            </div>
             
             <div className="flex flex-wrap gap-x-5 gap-y-2 mt-4 text-sm text-slate-500">
               {job.location && (

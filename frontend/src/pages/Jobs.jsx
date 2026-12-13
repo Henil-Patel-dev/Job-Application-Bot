@@ -144,18 +144,25 @@ export default function Jobs() {
   const [filtered, setFiltered] = useState([]);
   const [search, setSearch] = useState("");
   const [location, setLocation] = useState("");
+  const [sourceFilter, setSourceFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
 
+  const applySourceFilter = (list, src) =>
+    src === "all" ? list : list.filter((j) => (j.source || "").toLowerCase() === src);
+
   const handleJobAdded = (newJob) => {
-    setJobs(prev => [newJob, ...prev]);
-    setFiltered(prev => [newJob, ...prev]);
+    setJobs(prev => {
+      const next = [newJob, ...prev];
+      setFiltered(applySourceFilter(next, sourceFilter));
+      return next;
+    });
   };
 
   useEffect(() => {
     getJobs()
-      .then((data) => { setJobs(data); setFiltered(data); })
+      .then((data) => { setJobs(data); setFiltered(applySourceFilter(data, sourceFilter)); })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, []);
@@ -166,7 +173,7 @@ export default function Jobs() {
     try {
       const data = await getJobs({ q: search.trim(), location: location.trim() });
       setJobs(data);
-      setFiltered(data);
+      setFiltered(applySourceFilter(data, sourceFilter));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -174,7 +181,12 @@ export default function Jobs() {
     }
   };
 
-  const isFiltered = search.trim() !== "" || location.trim() !== "";
+  const handleSourceChange = (src) => {
+    setSourceFilter(src);
+    setFiltered(applySourceFilter(jobs, src));
+  };
+
+  const isFiltered = search.trim() !== "" || location.trim() !== "" || sourceFilter !== "all";
 
   return (
     <div className="max-w-7xl mx-auto">
@@ -232,6 +244,21 @@ export default function Jobs() {
             aria-label="Filter by location"
           />
         </label>
+
+        {/* Source filter */}
+        <select
+          value={sourceFilter}
+          onChange={(e) => handleSourceChange(e.target.value)}
+          aria-label="Filter by source"
+          className="border border-slate-200 rounded-xl px-3 py-3 text-sm text-slate-700 bg-transparent outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
+        >
+          <option value="all">All Sources</option>
+          <option value="active-jobs-db">Active Jobs DB</option>
+          <option value="greenhouse">Greenhouse</option>
+          <option value="lever">Lever</option>
+          <option value="arbeitnow">Arbeitnow</option>
+          <option value="linkedin">LinkedIn</option>
+        </select>
 
         {/* Search button */}
         <button

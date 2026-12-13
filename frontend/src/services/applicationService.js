@@ -31,8 +31,8 @@ export const getAutoApplyTasks = () =>
 export const cancelAutoApplyTask = (taskId) =>
   apiJson(`/auto-apply/task/${taskId}/cancel`, { method: 'PATCH' }, 'Failed to cancel task.');
 
-export const resumeAutoApplyTask = (taskId) =>
-  apiJson(`/auto-apply/task/${taskId}/resume`, { method: 'PATCH' }, 'Failed to resume task.');
+export const resumeAutoApplyTask = (taskId, payload = {}) =>
+  apiJson(`/auto-apply/task/${taskId}/resume`, { method: 'PATCH', body: JSON.stringify(payload) }, 'Failed to resume task.');
 
 export const recordApplicationOutcome = (id, status, outcomeNote) =>
   apiJson(`/applications/${id}/outcome`, { method: 'PATCH', body: JSON.stringify({ status, outcomeNote }) }, 'Failed to record outcome.');

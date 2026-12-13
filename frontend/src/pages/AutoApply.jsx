@@ -8,6 +8,7 @@ import { Link } from "react-router-dom";
 export default function AutoApply() {
   const navigate = useNavigate();
   const [active, setActive] = useState(false);
+  const [mode, setMode] = useState("semi-auto");
   const [maxPerDay, setMaxPerDay] = useState(20);
   const [minMatchScore, setMinMatchScore] = useState(75);
   const [salaryPreference, setSalaryPreference] = useState(true);
@@ -32,6 +33,13 @@ export default function AutoApply() {
   const [expandedLogs, setExpandedLogs] = useState({});
   const toggleLogs = (id) => setExpandedLogs(prev => ({ ...prev, [id]: !prev[id] }));
 
+  const [banner, setBanner] = useState(null);
+  const [pollUntil, setPollUntil] = useState(0);
+  const [editingTaskId, setEditingTaskId] = useState(null);
+  const [editFields, setEditFields] = useState([]);
+  const [newField, setNewField] = useState({ label: '', value: '' });
+  const [resumingTaskId, setResumingTaskId] = useState(null);
+
   useEffect(() => {
     Promise.all([
       getMyProfile(),
@@ -42,6 +50,7 @@ export default function AutoApply() {
         setTasks(tasksData);
         if (data.autoApply) {
           setActive(data.autoApply.active ?? false);
+          setMode(data.autoApply.mode ?? "semi-auto");
           setMaxPerDay(data.autoApply.maxPerDay ?? 20);
           setMinMatchScore(data.autoApply.minMatchScore ?? 75);
           setSalaryPreference(data.autoApply.salaryPreference ?? true);
@@ -64,7 +73,7 @@ export default function AutoApply() {
     const es = new EventSource(`${API}/auto-apply/stream`, { withCredentials: true });
     es.onmessage = (e) => {
       try {
-        const { type, taskId, status, log } = JSON.parse(e.data);
+        const { type, taskId, status, log, screenshotUrl, filledFields } = JSON.parse(e.data);
         if (type === 'task_created') {
           getAutoApplyTasks().then(setTasks).catch(console.error);
           return;
@@ -76,7 +85,13 @@ export default function AutoApply() {
           if (log) {
             newLogs.push({ message: log, timestamp: new Date().toISOString() });
           }
-          return { ...t, status, logs: newLogs };
+          return {
+            ...t,
+            status,
+            logs: newLogs,
+            ...(screenshotUrl ? { screenshotUrl } : {}),
+            ...(Array.isArray(filledFields) ? { filledFields } : {}),
+          };
         }));
       } catch (_) { /* malformed — ignore */ }
     };
@@ -84,23 +99,53 @@ export default function AutoApply() {
   }, []);
 
 
+  // Poll fallback while tasks are active or right after Run Auto-Apply
+  useEffect(() => {
+    const hasActiveTasks = tasks.some(t => ['Queued', 'Applying'].includes(t.status));
+    if (!hasActiveTasks && Date.now() >= pollUntil) return;
+    const timer = setInterval(() => {
+      getAutoApplyTasks().then(setTasks).catch(console.error);
+      if (!tasks.some(t => ['Queued', 'Applying'].includes(t.status)) && Date.now() >= pollUntil) {
+        setPollUntil(0);
+      }
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [tasks, pollUntil]);
+
+  // Remove jobs from Candidate Queue once they have an active/submitted task
+  useEffect(() => {
+    if (!queue.length || !tasks.length) return;
+    const activeJobIds = new Set(
+      tasks
+        .filter(t => ['Queued', 'Applying', 'User Action Required', 'Submitted'].includes(t.status))
+        .map(t => String(t.job?._id || t.job))
+    );
+    if (queue.some(j => activeJobIds.has(String(j._id)))) {
+      setQueue(prev => prev.filter(j => !activeJobIds.has(String(j._id))));
+    }
+  }, [tasks]);
+
+  const persistAutoApplySettings = () =>
+    updateMyProfile({
+      autoApply: {
+        active,
+        mode,
+        maxPerDay,
+        minMatchScore,
+        salaryPreference,
+        locationPreference,
+        generateCoverLetters,
+        notifications,
+      },
+    });
+
   const handleSave = async () => {
     try {
       setSaving(true);
-      await updateMyProfile({
-        autoApply: {
-          active,
-          maxPerDay,
-          minMatchScore,
-          salaryPreference,
-          locationPreference,
-          generateCoverLetters,
-          notifications,
-        },
-      });
-      alert("Automation settings saved successfully!");
+      await persistAutoApplySettings();
+      setBanner({ type: 'success', text: 'Automation settings saved.' });
     } catch (err) {
-      alert("Failed to save: " + err.message);
+      setBanner({ type: 'error', text: 'Failed to save: ' + err.message });
     } finally {
       setSaving(false);
     }
@@ -108,14 +153,16 @@ export default function AutoApply() {
 
   const handleLoadQueue = async () => {
     if (!active) {
-      return alert("Please activate the autonomous agent and save before finding jobs.");
+      return setBanner({ type: 'error', text: 'Please activate the autonomous agent first.' });
     }
     try {
       setQueueLoading(true);
+      await persistAutoApplySettings();
       const res = await getAutoApplyQueue();
       setQueue(res);
+      setBanner({ type: 'info', text: `Found ${res.length} matching candidate job${res.length === 1 ? '' : 's'}.` });
     } catch (err) {
-      alert("Failed to load queue: " + err.message);
+      setBanner({ type: 'error', text: 'Failed to load queue: ' + err.message });
     } finally {
       setQueueLoading(false);
     }
@@ -123,15 +170,17 @@ export default function AutoApply() {
 
   const handleRunAgent = async () => {
     if (!active) {
-      return alert("Please activate the autonomous agent and save before running.");
+      return setBanner({ type: 'error', text: 'Please activate the autonomous agent first.' });
     }
     try {
       setRunningAgent(true);
+      await persistAutoApplySettings();
       const res = await runAutoApply();
-      alert(res.message || "Auto-Apply Agent started successfully!");
+      setPollUntil(Date.now() + 15000);
+      setBanner({ type: 'success', text: res.message || 'Auto-Apply Agent started — tasks will appear below automatically.' });
       getAutoApplyTasks().then(setTasks).catch(console.error);
     } catch (err) {
-      alert("Failed to start agent: " + err.message);
+      setBanner({ type: 'error', text: 'Failed to start agent: ' + err.message });
     } finally {
       setRunningAgent(false);
     }
@@ -146,16 +195,59 @@ export default function AutoApply() {
     try {
       setApplying(true);
       await enqueueAutoApplyTask(selectedJob._id);
-      alert("Task enqueued for auto application!");
+      setBanner({ type: 'success', text: 'Task enqueued for auto application.' });
       setQueue(queue.filter(j => j._id !== selectedJob._id));
       setSelectedJob(null);
-      // Refresh tasks
       const updatedTasks = await getAutoApplyTasks();
       setTasks(updatedTasks);
     } catch (err) {
-      alert("Failed to enqueue task: " + err.message);
+      setBanner({ type: 'error', text: 'Failed to enqueue task: ' + err.message });
     } finally {
       setApplying(false);
+    }
+  };
+
+  const openEditDrawer = (task) => {
+    if (editingTaskId === task._id) {
+      setEditingTaskId(null);
+      return;
+    }
+    setEditingTaskId(task._id);
+    setEditFields((task.filledFields || []).map(f => ({
+      label: f.label,
+      value: f.value || '',
+      required: Boolean(f.required),
+      fieldType: f.fieldType || 'text',
+      options: Array.isArray(f.options) ? f.options : [],
+    })));
+    setNewField({ label: '', value: '' });
+  };
+
+  const handleSaveAndResume = async (taskId, modeOverride) => {
+    try {
+      setResumingTaskId(taskId);
+      const combined = [...editFields];
+      if (newField.label.trim()) {
+        combined.push({ label: newField.label.trim(), value: newField.value });
+      }
+      await resumeAutoApplyTask(taskId, { fieldOverrides: combined, modeOverride });
+      setEditingTaskId(null);
+      setTasks(prev => prev.map(t => (
+        t._id === taskId
+          ? {
+              ...t,
+              status: 'Queued',
+              filledFields: combined,
+              logs: [...(t.logs || []), { message: 'Re-queued with edited form fields...', timestamp: new Date().toISOString() }],
+            }
+          : t
+      )));
+      setPollUntil(Date.now() + 15000);
+      setBanner({ type: 'success', text: modeOverride === 'fully-auto' ? 'Task re-queued to submit with your edits.' : 'Task re-queued to re-fill in semi-auto mode.' });
+    } catch (err) {
+      setBanner({ type: 'error', text: 'Failed to update task: ' + err.message });
+    } finally {
+      setResumingTaskId(null);
     }
   };
 
@@ -192,6 +284,18 @@ export default function AutoApply() {
       </div>
 
       <div className="bg-white border border-slate-200 rounded-2xl p-6 md:p-7 mt-7 mb-8">
+        {banner && (
+          <div className={`mb-5 px-4 py-3 rounded-xl text-sm flex items-center justify-between border ${
+            banner.type === 'error'
+              ? 'bg-red-50 text-red-700 border-red-200'
+              : banner.type === 'success'
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+          }`}>
+            <span>{banner.text}</span>
+            <button onClick={() => setBanner(null)} className="text-xs font-semibold opacity-70 hover:opacity-100 ml-4">Dismiss</button>
+          </div>
+        )}
         <div className="grid md:grid-cols-2 gap-6">
           <div>
             <label className="text-sm font-semibold text-slate-700">Maximum applications/day</label>
@@ -216,6 +320,24 @@ export default function AutoApply() {
         </div>
 
         <div className="mt-7">
+          <h3 className="text-sm font-semibold text-slate-700 mb-3">Automation Mode</h3>
+          <div className="grid sm:grid-cols-2 gap-3 mb-6">
+            <label className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition ${mode === 'semi-auto' ? 'border-indigo-500 bg-indigo-50/50' : 'border-slate-200 hover:border-slate-300'}`}>
+              <input type="radio" name="autoApplyMode" value="semi-auto" checked={mode === 'semi-auto'} onChange={() => setMode('semi-auto')} className="mt-0.5 text-indigo-600 focus:ring-indigo-600" />
+              <div>
+                <p className="text-sm font-medium text-slate-800">Semi-Auto</p>
+                <p className="text-xs text-slate-500">Fill form & pause before submit for review</p>
+              </div>
+            </label>
+            <label className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition ${mode === 'fully-auto' ? 'border-indigo-500 bg-indigo-50/50' : 'border-slate-200 hover:border-slate-300'}`}>
+              <input type="radio" name="autoApplyMode" value="fully-auto" checked={mode === 'fully-auto'} onChange={() => setMode('fully-auto')} className="mt-0.5 text-indigo-600 focus:ring-indigo-600" />
+              <div>
+                <p className="text-sm font-medium text-slate-800">Fully-Auto</p>
+                <p className="text-xs text-slate-500">Fill form & submit automatically</p>
+              </div>
+            </label>
+          </div>
+
           <h3 className="text-sm font-semibold text-slate-700 mb-3">Application Preferences</h3>
           <div className="space-y-3">
             <label className="flex items-center gap-3 text-sm text-slate-600">
@@ -283,15 +405,30 @@ export default function AutoApply() {
               };
               const badge = statusColors[task.status] || 'bg-slate-100 text-slate-600';
               const latestLog = task.logs?.length > 0 ? task.logs[task.logs.length - 1] : null;
+              const missingReqCount = (task.filledFields || []).filter(f => f.required && !String(f.value || '').trim()).length;
               
               return (
                 <div key={task._id} className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col">
                   <div className="flex justify-between items-start">
                     <div>
-                      <h3 className="font-semibold text-base text-slate-900">{task.job?.title || 'Unknown Job'}</h3>
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-semibold text-base text-slate-900">{task.job?.title || 'Unknown Job'}</h3>
+                        {task.job?.source && (
+                          <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full capitalize ${['greenhouse', 'lever'].includes(task.job.source) ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
+                            {task.job.source}
+                          </span>
+                        )}
+                      </div>
                       <p className="text-slate-500 text-sm mt-0.5">{task.job?.company} • {task.job?.location}</p>
                     </div>
-                    <span className={`px-3 py-1 rounded-full text-xs font-semibold ${badge}`}>{task.status}</span>
+                    <div className="flex items-center gap-2">
+                      {task.status === 'User Action Required' && missingReqCount > 0 && (
+                        <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-red-50 text-red-600">
+                          {missingReqCount} required missing
+                        </span>
+                      )}
+                      <span className={`px-3 py-1 rounded-full text-xs font-semibold ${badge}`}>{task.status}</span>
+                    </div>
                   </div>
                   
                   {/* Action Row & Inline Live Status */}
@@ -307,13 +444,31 @@ export default function AutoApply() {
                     <div className="flex items-center gap-4 shrink-0">
                       {task.screenshotUrl && (
                         <a
-                          href={`${import.meta.env.VITE_API_URL}/auto-apply/task/${task._id}/screenshot`}
+                          href={`${import.meta.env.VITE_API_URL}/auto-apply/task/${task._id}/screenshot?v=${encodeURIComponent(task.screenshotUrl)}`}
                           target="_blank"
                           rel="noreferrer"
                           className="text-xs text-indigo-600 hover:text-indigo-800 font-medium transition-colors"
                         >
-                          View Receipt ↗
+                          {task.status === 'User Action Required' ? 'View Filled Form ↗' : 'View Receipt ↗'}
                         </a>
+                      )}
+                      {task.status === 'User Action Required' && task.job?.sourceUrl && (
+                        <a
+                          href={task.job.sourceUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-xs text-slate-600 hover:text-slate-900 font-medium transition-colors"
+                        >
+                          Open Form ↗
+                        </a>
+                      )}
+                      {task.status === 'User Action Required' && task.filledFields?.length > 0 && (
+                        <button
+                          onClick={() => openEditDrawer(task)}
+                          className="text-xs text-indigo-600 hover:text-indigo-800 font-semibold transition-colors"
+                        >
+                          {editingTaskId === task._id ? 'Close Editor' : 'Edit Fields'}
+                        </button>
                       )}
                       {task.status === 'User Action Required' && (
                         <button
@@ -321,8 +476,9 @@ export default function AutoApply() {
                             try {
                               await resumeAutoApplyTask(task._id);
                               setTasks(prev => prev.map(t => t._id === task._id ? { ...t, status: 'Queued' } : t));
+                              setPollUntil(Date.now() + 15000);
                             } catch (err) {
-                              alert('Resume failed: ' + err.message);
+                              setBanner({ type: 'error', text: 'Resume failed: ' + err.message });
                             }
                           }}
                           className="text-xs text-blue-600 hover:text-blue-800 font-medium transition-colors"
@@ -330,14 +486,14 @@ export default function AutoApply() {
                           Resume
                         </button>
                       )}
-                      {['Queued', 'Applying'].includes(task.status) && (
+                      {['Queued', 'Applying', 'User Action Required'].includes(task.status) && (
                         <button
                           onClick={async () => {
                             try {
                               await cancelAutoApplyTask(task._id);
                               setTasks(prev => prev.map(t => t._id === task._id ? { ...t, isCancelled: true, status: 'Failed' } : t));
                             } catch (err) {
-                              alert('Cancel failed: ' + err.message);
+                              setBanner({ type: 'error', text: 'Cancel failed: ' + err.message });
                             }
                           }}
                           className="text-xs text-red-500 hover:text-red-700 font-medium transition-colors"
@@ -354,6 +510,110 @@ export default function AutoApply() {
                     </div>
                   </div>
                   
+                  {/* Inline Edit Filled Form Drawer */}
+                  {editingTaskId === task._id && task.status === 'User Action Required' && (
+                    <div className="mt-4 bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-semibold text-slate-700">Edit Filled Form Fields</p>
+                        {task.screenshotUrl && (
+                          <a
+                            href={`${import.meta.env.VITE_API_URL}/auto-apply/task/${task._id}/screenshot?v=${encodeURIComponent(task.screenshotUrl)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-xs text-indigo-600 hover:underline font-medium"
+                          >
+                            Compare Screenshot ↗
+                          </a>
+                        )}
+                      </div>
+                      <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+                        {editFields.map((field, idx) => {
+                          const isMissing = field.required && !String(field.value || '').trim();
+                          return (
+                            <div key={idx}>
+                              <label className="block text-xs font-medium text-slate-700 mb-1">
+                                {field.label}
+                                {field.required && <span className="text-red-500 ml-1">*</span>}
+                              </label>
+                              {field.fieldType === 'file' ? (
+                                <p className={`px-3 py-2 text-xs rounded-lg border ${isMissing ? 'bg-red-50 border-red-200 text-red-600' : 'bg-white border-slate-200 text-slate-600'}`}>
+                                  {field.value || 'No resume PDF attached — upload one on the Resume page.'}
+                                </p>
+                              ) : field.options?.length > 0 ? (
+                                <select
+                                  value={field.value}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setEditFields(prev => prev.map((f, i) => (i === idx ? { ...f, value: val } : f)));
+                                  }}
+                                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:border-indigo-400 outline-none ${isMissing ? 'border-red-300 bg-red-50/40' : 'border-slate-200'}`}
+                                >
+                                  <option value="">Select an option...</option>
+                                  {field.options.map((opt) => (
+                                    <option key={opt} value={opt}>{opt}</option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <input
+                                  type="text"
+                                  value={field.value}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setEditFields(prev => prev.map((f, i) => (i === idx ? { ...f, value: val } : f)));
+                                  }}
+                                  className={`w-full px-3 py-2 text-xs bg-white border rounded-lg focus:border-indigo-400 outline-none ${isMissing ? 'border-red-300 bg-red-50/40' : 'border-slate-200'}`}
+                                />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <div className="pt-2 border-t border-slate-200 grid sm:grid-cols-3 gap-2">
+                        <input
+                          type="text"
+                          placeholder="Add field label / question"
+                          value={newField.label}
+                          onChange={(e) => setNewField(prev => ({ ...prev, label: e.target.value }))}
+                          className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:border-indigo-400 outline-none"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Value"
+                          value={newField.value}
+                          onChange={(e) => setNewField(prev => ({ ...prev, value: e.target.value }))}
+                          className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:border-indigo-400 outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!newField.label.trim()) return;
+                            setEditFields(prev => [...prev, { label: newField.label.trim(), value: newField.value }]);
+                            setNewField({ label: '', value: '' });
+                          }}
+                          className="px-3 py-2 text-xs font-medium bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-100"
+                        >
+                          + Add Field
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-2 pt-2">
+                        <button
+                          disabled={resumingTaskId === task._id}
+                          onClick={() => handleSaveAndResume(task._id, 'semi-auto')}
+                          className="px-4 py-2 text-xs font-semibold rounded-lg border border-indigo-600 text-indigo-600 hover:bg-indigo-50 disabled:opacity-50"
+                        >
+                          Save & Re-Fill (Semi-Auto)
+                        </button>
+                        <button
+                          disabled={resumingTaskId === task._id || editFields.some(f => f.required && f.fieldType !== 'file' && !String(f.value || '').trim())}
+                          onClick={() => handleSaveAndResume(task._id, 'fully-auto')}
+                          className="px-4 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
+                        >
+                          Save & Submit
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Soft Timeline Accordion */}
                   <div 
                     className={`grid transition-all duration-400 ease-[cubic-bezier(0.16,1,0.3,1)] ${
@@ -411,7 +671,14 @@ export default function AutoApply() {
             {queue.map(job => (
               <div key={job._id} className="bg-white border rounded-2xl p-5 flex justify-between items-center">
                 <div>
-                  <h3 className="font-bold text-lg">{job.title}</h3>
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-bold text-lg">{job.title}</h3>
+                    {job.source && (
+                      <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full capitalize ${['greenhouse', 'lever'].includes(job.source) ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
+                        {job.source}
+                      </span>
+                    )}
+                  </div>
                   <p className="text-slate-500 text-sm mt-1">{job.company} • {job.location}</p>
                   <span className="inline-block mt-3 px-3 py-1 bg-green-50 text-green-700 rounded-full text-xs font-semibold">
                     Match: {job.matchScore}%

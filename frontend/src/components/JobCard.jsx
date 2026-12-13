@@ -30,7 +30,14 @@ export default function JobCard({ job }) {
             {initials}
           </div>
           <div className="min-w-0 pt-0.5">
-            <p className="text-xs font-medium text-indigo-600 truncate">{job.company}</p>
+            <div className="flex items-center gap-2">
+              <p className="text-xs font-medium text-indigo-600 truncate">{job.company}</p>
+              {job.source && (
+                <span className={`shrink-0 text-[10px] font-medium px-2 py-0.5 rounded-full capitalize ${['greenhouse', 'lever'].includes(job.source) ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
+                  {job.source}
+                </span>
+              )}
+            </div>
             <h3 className="font-semibold text-sm text-slate-800 mt-0.5 truncate">{job.title}</h3>
           </div>
         </div>
