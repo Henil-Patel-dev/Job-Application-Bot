@@ -9,14 +9,33 @@ const { computeJobHash } = require('./utils/jobHash');
 const scraperRegistry = require('./utils/scraper/index');
 
 // ─── Register adapters ────────────────────────────────────────────────────────
+const activeJobsDbAdapter = require('./utils/scraper/adapters/activeJobsDbAdapter');
+const greenhouseScraperAdapter = require('./utils/scraper/adapters/greenhouseScraperAdapter');
+const leverScraperAdapter = require('./utils/scraper/adapters/leverScraperAdapter');
+const arbeitnowAdapter = require('./utils/scraper/adapters/arbeitnowAdapter');
 const linkedinAdapter = require('./utils/scraper/adapters/linkedinAdapter');
+
+scraperRegistry.register('active-jobs-db', activeJobsDbAdapter);
+scraperRegistry.register('greenhouse', greenhouseScraperAdapter);
+scraperRegistry.register('lever', leverScraperAdapter);
+scraperRegistry.register('arbeitnow', arbeitnowAdapter);
 scraperRegistry.register('linkedin', linkedinAdapter);
 
-
 // ─── Scrape Cycle ─────────────────────────────────────────────────────────────
-const KEYWORDS = ['software engineer', 'backend developer', 'frontend developer'];
-const LOCATION = 'India';
-const MAX_JOBS_PER_CYCLE = 25;
+const KEYWORDS = (process.env.SCRAPE_KEYWORDS || 'software,engineer,developer')
+  .split(',')
+  .map((k) => k.trim())
+  .filter(Boolean);
+const LOCATION = process.env.SCRAPE_LOCATION || '';
+const MAX_JOBS_PER_CYCLE = parseInt(process.env.MAX_JOBS_PER_CYCLE || '160', 10);
+
+const ADAPTER_PLAN = [
+  { name: 'active-jobs-db', adapter: activeJobsDbAdapter, cap: 100, perCompanyLimit: 5 },
+  { name: 'greenhouse', adapter: greenhouseScraperAdapter, cap: 35, perCompanyLimit: 5 },
+  { name: 'lever', adapter: leverScraperAdapter, cap: 25, perCompanyLimit: 5 },
+  { name: 'arbeitnow', adapter: arbeitnowAdapter, cap: 5, perCompanyLimit: 5 },
+  { name: 'linkedin', adapter: linkedinAdapter, cap: 5, perCompanyLimit: 5 },
+];
 
 let lastScrapedAt = null;
 
@@ -25,42 +44,56 @@ async function runScrapeCycle() {
   let totalUpserted = 0;
 
   try {
-    for (const keyword of KEYWORDS) {
+    const locationPasses = LOCATION ? [LOCATION] : ['India', ''];
+    for (const { name, adapter, cap, perCompanyLimit } of ADAPTER_PLAN) {
       if (totalUpserted >= MAX_JOBS_PER_CYCLE) break;
+      const adapterLimit = Math.min(cap, MAX_JOBS_PER_CYCLE - totalUpserted);
+      let adapterCount = 0;
 
-      const jobs = await scraperRegistry.scrapeAll(keyword, LOCATION);
-      const remaining = MAX_JOBS_PER_CYCLE - totalUpserted;
-      const batch = jobs.slice(0, remaining);
-
-      for (const jobData of batch) {
-        const jobHash = computeJobHash(jobData.title, jobData.company, jobData.location);
-        try {
-          await Job.findOneAndUpdate(
-            { jobHash },
-            {
-              $setOnInsert: { postedAt: new Date() },
-              $set: {
-                title:       jobData.title,
-                company:     jobData.company,
-                location:    jobData.location || 'Remote',
-                type:        jobData.type || 'Full-time',
-                description: jobData.description || 'Full description loading...',
-                skills:      jobData.skills || [],
-                salary:      jobData.salary || '',
-                source:      jobData.source,
-                sourceUrl:   jobData.sourceUrl || '',
-                jobHash,
-                scrapedAt:   new Date(),
-              },
-            },
-            { upsert: true, new: true }
-          );
-          totalUpserted++;
-        } catch (upsertErr) {
-          // Duplicate key on race — safe to ignore; data already in DB
-          if (upsertErr.code !== 11000) {
-            console.error('[Scraper] Upsert error:', upsertErr.message);
+      for (const loc of locationPasses) {
+        if (adapterCount >= adapterLimit || totalUpserted >= MAX_JOBS_PER_CYCLE) break;
+        for (const keyword of KEYWORDS) {
+          if (adapterCount >= adapterLimit || totalUpserted >= MAX_JOBS_PER_CYCLE) break;
+          let jobs = [];
+          try {
+            jobs = await adapter.fetch(keyword, loc, { limit: adapterLimit - adapterCount, perCompanyLimit });
+          } catch (err) {
+            console.error(`[Scraper] Adapter "${name}" failed for "${keyword}":`, err.message);
+            continue;
           }
+
+        for (const jobData of jobs) {
+          if (adapterCount >= adapterLimit || totalUpserted >= MAX_JOBS_PER_CYCLE) break;
+          const jobHash = computeJobHash(jobData.title, jobData.company, jobData.location);
+          try {
+            await Job.findOneAndUpdate(
+              { jobHash },
+              {
+                $setOnInsert: { postedAt: new Date() },
+                $set: {
+                  title:       jobData.title,
+                  company:     jobData.company,
+                  location:    jobData.location || 'Remote',
+                  type:        jobData.type || 'Full-time',
+                  description: jobData.description || 'Full description loading...',
+                  skills:      jobData.skills || [],
+                  salary:      jobData.salary || '',
+                  source:      jobData.source,
+                  sourceUrl:   jobData.sourceUrl || '',
+                  jobHash,
+                  scrapedAt:   new Date(),
+                },
+              },
+              { upsert: true, new: true }
+            );
+            adapterCount++;
+            totalUpserted++;
+          } catch (upsertErr) {
+            if (upsertErr.code !== 11000) {
+              console.error('[Scraper] Upsert error:', upsertErr.message);
+            }
+          }
+        }
         }
       }
     }
