@@ -16,7 +16,7 @@ router.get('/task/:id/screenshot', auth, async (req, res) => {
       return res.status(404).json({ message: 'Screenshot not found' });
     }
     const filename = path.basename(task.screenshotUrl);
-    const filePath = path.join(__dirname, '../../worker-service/screenshots', filename);
+    const filePath = path.join(__dirname, '../../screenshots', filename);
     if (!fs.existsSync(filePath)) {
       return res.status(404).json({ message: 'Screenshot file not found' });
     }
