@@ -13,7 +13,7 @@ const autoApplyTaskSchema = new mongoose.Schema({
   encryptedCookies: { type: String, default: null },
   filledFields: [{ _id: false, label: String, value: String, required: Boolean, fieldType: String, options: [String] }],
   fieldOverrides: [{ _id: false, label: String, value: String }],
-  modeOverride: { type: String, enum: ['semi-auto', 'fully-auto'], default: null },
+  modeOverride: { type: String, enum: ['semi-auto', 'fully-auto', null], default: null },
   isCancelled: { type: Boolean, default: false },
 }, { timestamps: true });
 
