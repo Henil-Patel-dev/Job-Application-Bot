@@ -1,32 +1,23 @@
-import React, { useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { getMyProfile } from '../services/userService';
 
 function OAuthCallback() {
   const navigate = useNavigate();
-  const location = useLocation();
 
   useEffect(() => {
-    const queryParams = new URLSearchParams(location.search);
-    const token = queryParams.get('token');
-
-    if (token) {
-      localStorage.setItem('authToken', token);
-      
-      getMyProfile()
-        .then(user => {
-          if (user.email) localStorage.setItem('userEmail', user.email);
-          if (user.name) localStorage.setItem('userName', user.name);
-          navigate('/dashboard', { replace: true });
-        })
-        .catch(err => {
-          console.error('Failed to fetch profile during OAuth', err);
-          navigate('/dashboard', { replace: true });
-        });
-    } else {
-      navigate('/login?error=oauth_failed', { replace: true });
-    }
-  }, [location, navigate]);
+    getMyProfile()
+      .then((user) => {
+        localStorage.setItem('isLoggedIn', 'true');
+        if (user?.email) localStorage.setItem('userEmail', user.email);
+        if (user?.name) localStorage.setItem('userName', user.name);
+        navigate('/dashboard', { replace: true });
+      })
+      .catch(() => {
+        localStorage.removeItem('isLoggedIn');
+        navigate('/login?error=oauth_failed', { replace: true });
+      });
+  }, [navigate]);
 
   return (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center p-6">

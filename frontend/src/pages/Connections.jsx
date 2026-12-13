@@ -1,34 +1,125 @@
-import { useState } from "react";
-import { CircleNotch, ShieldCheck, Link as LinkIcon } from "@phosphor-icons/react";
+import { useState, useEffect } from "react";
+import { CircleNotch, ShieldCheck, Link as LinkIcon, CheckCircle, Trash, ArrowSquareOut } from "@phosphor-icons/react";
+import { getMyProfile, saveLinkedinCookie, disconnectLinkedin } from "../services/userService";
+
+function getWorkerWsUrl() {
+  if (import.meta.env.VITE_WORKER_WS_URL) return import.meta.env.VITE_WORKER_WS_URL;
+  const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+  return `${proto}//${window.location.host}/worker-ws`;
+}
 
 export default function Connections() {
-  const [showProxyModal, setShowProxyModal] = useState(false);
+  const [linkedin, setLinkedin] = useState({ connected: false, updatedAt: null });
+  const [showModal, setShowModal] = useState(false);
+  const [tab, setTab] = useState("cookie");
+  const [cookieInput, setCookieInput] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
   const [proxyStatus, setProxyStatus] = useState("");
+  const [frameSrc, setFrameSrc] = useState("");
   const [ws, setWs] = useState(null);
 
-  const startProxyLogin = () => {
-    setShowProxyModal(true);
-    setProxyStatus("Connecting to headless browser...");
-    const socket = new WebSocket('ws://localhost:4000');
-    
+  useEffect(() => {
+    getMyProfile()
+      .then((u) => {
+        if (u?.connections?.linkedin) setLinkedin(u.connections.linkedin);
+      })
+      .catch((err) => setErrorMsg(err.message || "Failed to load connections."));
+  }, []);
+
+  const closeModal = () => {
+    ws?.close();
+    setWs(null);
+    setFrameSrc("");
+    setErrorMsg("");
+    setShowModal(false);
+  };
+
+  const handleSaveCookie = async (e) => {
+    e.preventDefault();
+    setErrorMsg("");
+    try {
+      setSaving(true);
+      const res = await saveLinkedinCookie(cookieInput);
+      setLinkedin({ connected: true, updatedAt: res.updatedAt });
+      setCookieInput("");
+      closeModal();
+    } catch (err) {
+      setErrorMsg(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDisconnect = async () => {
+    setErrorMsg("");
+    try {
+      await disconnectLinkedin();
+      setLinkedin({ connected: false, updatedAt: null });
+    } catch (err) {
+      setErrorMsg(err.message);
+    }
+  };
+
+  const startRemoteBrowser = () => {
+    setErrorMsg("");
+    setFrameSrc("");
+    setProxyStatus("Connecting to remote browser...");
+    const socket = new WebSocket(getWorkerWsUrl());
+
     socket.onmessage = (event) => {
-      const data = JSON.parse(event.data);
-      if (data.type === 'status') {
-        setProxyStatus(data.message);
-      } else if (data.type === 'success') {
-        setProxyStatus("Successfully logged in! Session cookies saved.");
-        setTimeout(() => {
-          setShowProxyModal(false);
-          socket.close();
-        }, 2000);
+      try {
+        const data = JSON.parse(event.data);
+        if (data.type === "status") setProxyStatus(data.message);
+        else if (data.type === "frame") setFrameSrc(`data:image/jpeg;base64,${data.image}`);
+        else if (data.type === "error") setErrorMsg(data.message);
+        else if (data.type === "success") {
+          setProxyStatus("LinkedIn connected! Session cookies encrypted and saved.");
+          setLinkedin({ connected: true, updatedAt: new Date().toISOString() });
+          setTimeout(() => closeModal(), 1200);
+        }
+      } catch {
+        // Ignore malformed WebSocket frames
       }
     };
-    
+
+    socket.onerror = () => setErrorMsg("WebSocket connection failed. Use Quick Cookie Paste instead.");
+
     socket.onopen = () => {
-      socket.send(JSON.stringify({ action: 'start_login', platform: 'linkedin' }));
+      socket.send(JSON.stringify({ action: "start_login", platform: "linkedin" }));
     };
-    
+
     setWs(socket);
+  };
+
+  const handleCanvasClick = (e) => {
+    e.currentTarget.parentElement?.focus();
+    if (!ws || ws.readyState !== 1) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = Math.round(((e.clientX - rect.left) / rect.width) * 1024);
+    const y = Math.round(((e.clientY - rect.top) / rect.height) * 640);
+    ws.send(JSON.stringify({ action: "click", x, y }));
+  };
+
+  const handleKeyDown = (e) => {
+    if (!ws || ws.readyState !== 1) return;
+    const special = ["Enter", "Backspace", "Tab", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
+    if (special.includes(e.key)) {
+      e.preventDefault();
+      ws.send(JSON.stringify({ action: "key", key: e.key }));
+    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      ws.send(JSON.stringify({ action: "type", text: e.key }));
+    }
+  };
+
+  const handlePaste = (e) => {
+    if (!ws || ws.readyState !== 1) return;
+    const text = e.clipboardData?.getData("text");
+    if (text) {
+      e.preventDefault();
+      ws.send(JSON.stringify({ action: "type", text }));
+    }
   };
 
   return (
@@ -47,21 +138,40 @@ export default function Connections() {
             <div className="w-12 h-12 bg-indigo-50 border border-indigo-100 text-indigo-700 rounded-xl flex items-center justify-center font-bold text-xl shadow-sm group-hover:scale-105 transition-transform">
               in
             </div>
-            <span className="px-3 py-1 bg-slate-100 text-slate-600 text-xs font-semibold rounded-full">
-              Required
-            </span>
+            {linkedin.connected ? (
+              <span className="px-3 py-1 bg-emerald-50 text-emerald-700 text-xs font-semibold rounded-full flex items-center gap-1">
+                <CheckCircle size={14} weight="fill" /> Connected
+              </span>
+            ) : (
+              <span className="px-3 py-1 bg-slate-100 text-slate-600 text-xs font-semibold rounded-full">
+                Required
+              </span>
+            )}
           </div>
           <h3 className="font-semibold text-lg text-slate-900 mb-2">LinkedIn</h3>
           <p className="text-sm text-slate-500 mb-6 h-10">
-            Connect your LinkedIn account via secure proxy to allow AI Auto Apply without triggering CAPTCHAs.
+            {linkedin.connected
+              ? `Session active${linkedin.updatedAt ? ` (updated ${new Date(linkedin.updatedAt).toLocaleDateString()})` : ""}.`
+              : "Connect your LinkedIn session securely so Auto Apply can reuse your authenticated session."}
           </p>
-          <button 
-            onClick={startProxyLogin} 
-            className="w-full py-2.5 bg-white border border-slate-200 hover:border-indigo-400 hover:text-indigo-600 hover:bg-indigo-50 text-slate-700 text-sm font-medium rounded-xl transition-all shadow-sm flex items-center justify-center gap-2"
-          >
-            <LinkIcon size={16} weight="bold" />
-            Connect Account
-          </button>
+          <div className="flex gap-2">
+            <button
+              onClick={() => { setTab("cookie"); setShowModal(true); }}
+              className="flex-1 py-2.5 bg-white border border-slate-200 hover:border-indigo-400 hover:text-indigo-600 hover:bg-indigo-50 text-slate-700 text-sm font-medium rounded-xl transition-all shadow-sm flex items-center justify-center gap-2"
+            >
+              <LinkIcon size={16} weight="bold" />
+              {linkedin.connected ? "Reconnect" : "Connect Account"}
+            </button>
+            {linkedin.connected && (
+              <button
+                onClick={handleDisconnect}
+                className="px-3.5 py-2.5 bg-white border border-slate-200 hover:border-red-300 hover:text-red-600 text-slate-500 rounded-xl transition-all"
+                title="Disconnect LinkedIn"
+              >
+                <Trash size={16} />
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Future Integrations */}
@@ -78,7 +188,7 @@ export default function Connections() {
           <p className="text-sm text-slate-500 mb-6 h-10">
             Automatically cross-reference company ratings and reviews for matched jobs.
           </p>
-          <button 
+          <button
             disabled
             className="w-full py-2.5 bg-slate-200 text-slate-400 text-sm font-medium rounded-xl cursor-not-allowed"
           >
@@ -87,36 +197,106 @@ export default function Connections() {
         </div>
       </div>
 
-      {showProxyModal && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between mb-5">
-              <h2 className="text-lg font-semibold text-slate-900">LinkedIn Proxy Connect</h2>
-              <button onClick={() => { ws?.close(); setShowProxyModal(false); }} className="text-slate-400 hover:text-slate-600 transition bg-slate-100 hover:bg-slate-200 p-1.5 rounded-lg">
-                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M13 1L1 13M1 1L13 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+      {showModal && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-lg font-semibold text-slate-900">Connect LinkedIn</h2>
+              <button onClick={closeModal} className="text-slate-400 hover:text-slate-600 bg-slate-100 hover:bg-slate-200 p-1.5 rounded-lg">
+                ✕
               </button>
             </div>
-            
-            <div className="aspect-video bg-slate-900 rounded-xl flex flex-col items-center justify-center text-slate-300 mb-6 relative overflow-hidden shadow-inner">
-              <CircleNotch className="animate-spin mb-4 text-indigo-400" size={36} />
-              <p className="font-mono text-xs tracking-tight">{proxyStatus}</p>
-              
-              <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-slate-950 to-transparent pointer-events-none"></div>
-              <div className="absolute bottom-3 text-center w-full">
-                <span className="text-[10px] uppercase tracking-wider font-semibold bg-black/60 text-slate-400 px-3 py-1 rounded-full backdrop-blur-md border border-white/10">
-                  Remote Session Active
-                </span>
-              </div>
+
+            <div className="flex gap-2 mb-4">
+              <button
+                type="button"
+                onClick={() => { ws?.close(); setWs(null); setTab("cookie"); }}
+                className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition ${
+                  tab === "cookie" ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                Quick Cookie Paste
+              </button>
+              <button
+                type="button"
+                onClick={() => { setTab("remote"); startRemoteBrowser(); }}
+                className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition ${
+                  tab === "remote" ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                Remote Browser Login
+              </button>
             </div>
 
-            <div className="bg-indigo-50 border border-indigo-100 rounded-xl p-4 flex gap-3">
-              <ShieldCheck size={20} className="text-indigo-600 shrink-0 mt-0.5" weight="fill" />
-              <div>
-                <h4 className="font-semibold text-indigo-900 text-sm mb-1">Secure Proxy Authentication</h4>
-                <p className="text-xs text-indigo-700/80 leading-relaxed">
-                  You are interacting with a remote headless browser. Your session cookies are encrypted and stored to bypass CAPTCHAs during auto-apply. We do not store your raw password.
+            {errorMsg && (
+              <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs">
+                {errorMsg}
+              </div>
+            )}
+
+            {tab === "cookie" ? (
+              <form onSubmit={handleSaveCookie} className="space-y-4">
+                <ol className="text-xs text-slate-600 space-y-1.5 bg-slate-50 border border-slate-200 rounded-xl p-3.5 list-decimal list-inside">
+                  <li>
+                    <a href="https://www.linkedin.com" target="_blank" rel="noreferrer" className="text-indigo-600 font-medium inline-flex items-center gap-1 hover:underline">
+                      Open LinkedIn <ArrowSquareOut size={12} />
+                    </a> and make sure you are signed in.
+                  </li>
+                  <li>Press <kbd className="px-1.5 py-0.5 bg-white border rounded text-[11px]">F12</kbd> (or <kbd className="px-1.5 py-0.5 bg-white border rounded text-[11px]">Cmd+Opt+I</kbd> on Mac) → <strong>Application</strong> → <strong>Cookies</strong> → <code className="text-indigo-700">linkedin.com</code>.</li>
+                  <li>Copy the value of <code className="font-semibold text-indigo-700">li_at</code> and paste it below.</li>
+                </ol>
+                <div>
+                  <label className="text-xs font-semibold text-slate-700">LinkedIn <code className="text-indigo-600">li_at</code> Cookie</label>
+                  <input
+                    type="password"
+                    value={cookieInput}
+                    onChange={(e) => setCookieInput(e.target.value)}
+                    placeholder="Paste li_at value (or li_at=...)"
+                    required
+                    className="w-full border border-slate-200 rounded-xl p-3 mt-1.5 text-sm outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={saving || !cookieInput.trim()}
+                  className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-xl transition disabled:opacity-60"
+                >
+                  {saving ? "Encrypting & Saving..." : "Save & Connect"}
+                </button>
+              </form>
+            ) : (
+              <div className="space-y-2.5">
+                <div
+                  tabIndex={0}
+                  onKeyDown={handleKeyDown}
+                  onPaste={handlePaste}
+                  className="aspect-video bg-slate-900 rounded-xl flex flex-col items-center justify-center text-slate-300 relative overflow-hidden outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  {frameSrc ? (
+                    <img
+                      src={frameSrc}
+                      alt="Remote LinkedIn Browser"
+                      onClick={handleCanvasClick}
+                      className="w-full h-full object-contain cursor-pointer select-none"
+                    />
+                  ) : (
+                    <>
+                      <CircleNotch className="animate-spin mb-3 text-indigo-400" size={32} />
+                      <p className="font-mono text-xs">{proxyStatus}</p>
+                    </>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-500 text-center">
+                  Click any field in the LinkedIn window above and type or paste directly.
                 </p>
               </div>
+            )}
+
+            <div className="bg-indigo-50 border border-indigo-100 rounded-xl p-3.5 flex gap-3 mt-4">
+              <ShieldCheck size={18} className="text-indigo-600 shrink-0 mt-0.5" weight="fill" />
+              <p className="text-xs text-indigo-700/80 leading-relaxed">
+                Session cookies are encrypted with AES-256 before storage. We never store your LinkedIn password.
+              </p>
             </div>
           </div>
         </div>

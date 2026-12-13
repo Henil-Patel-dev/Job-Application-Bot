@@ -4,13 +4,15 @@ import { getMyApplications } from "../services/applicationService";
 import { BuildingOffice } from "@phosphor-icons/react";
 
 const STATUS_CONFIG = {
-  applied:     { label: "Applied",    color: "bg-sky-400" },
-  "in review": { label: "Screening",  color: "bg-amber-400" },
-  offer:       { label: "Offer",      color: "bg-green-500" },
-  rejected:    { label: "Rejected",   color: "bg-red-400" },
+  applied:       { label: "Applied",      color: "bg-sky-400" },
+  "in review":   { label: "Screening",    color: "bg-amber-400" },
+  interviewing:  { label: "Interviewing", color: "bg-indigo-500" },
+  offer:         { label: "Offer",        color: "bg-green-500" },
+  rejected:      { label: "Rejected",     color: "bg-red-400" },
+  "no response": { label: "No Response",  color: "bg-slate-400" },
 };
 
-const STATUS_ORDER = ["applied", "in review", "offer", "rejected"];
+const STATUS_ORDER = ["applied", "in review", "interviewing", "offer", "rejected", "no response"];
 
 function ApplicationSkeleton() {
   return (
@@ -58,8 +60,18 @@ export default function Applications() {
         </div>
       )}
 
+      {!loading && !error && applications.length === 0 && (
+        <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center">
+          <p className="text-base font-semibold text-slate-800">No applications yet</p>
+          <p className="text-sm text-slate-500 mt-1 mb-4">Browse matched jobs and apply to start tracking your pipeline.</p>
+          <Link to="/jobs" className="inline-flex items-center px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition">
+            Find Jobs
+          </Link>
+        </div>
+      )}
+
       {/* ── Pipeline Columns ── */}
-      <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-5">
+      <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-5">
         {STATUS_ORDER.map((status) => {
           const config = STATUS_CONFIG[status];
           const items = grouped[status] || [];
@@ -97,10 +109,10 @@ export default function Applications() {
                     >
                       <p className="text-xs font-medium text-indigo-600 truncate mb-1 flex items-center gap-1.5">
                         <BuildingOffice size={14} />
-                        {app.job?.company}
+                        {app.job?.company || "Unknown Company"}
                       </p>
                       <h3 className="font-semibold text-sm text-slate-800 group-hover:text-indigo-700 transition-colors truncate">
-                        {app.job?.title}
+                        {app.job?.title || "Job Removed"}
                       </h3>
                       <div className="flex items-center justify-between mt-3">
                         {app.matchScore != null ? (

@@ -1,18 +1,29 @@
 const jwt = require('jsonwebtoken');
 
+function parseCookieToken(cookieHeader) {
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    if (part.slice(0, idx).trim() === 'token') {
+      return decodeURIComponent(part.slice(idx + 1).trim());
+    }
+  }
+  return null;
+}
+
 module.exports = (req, res, next) => {
-  // EventSource (SSE) can't send headers, so also accept ?token=
   const authHeader = req.header('Authorization');
-  const rawToken = req.query.token || (authHeader && authHeader.startsWith('Bearer ') ? authHeader.split(' ')[1] : null);
-  if (!rawToken) {
+  const bearer = authHeader && authHeader.startsWith('Bearer ') ? authHeader.split(' ')[1] : null;
+  const token = parseCookieToken(req.headers.cookie) || bearer;
+  if (!token) {
     return res.status(401).json({ message: 'No token, authorization denied' });
   }
-  const token = rawToken;
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     req.user = { id: decoded.userId };
     next();
-  } catch (err) {
+  } catch {
     res.status(401).json({ message: 'Token is not valid' });
   }
 };

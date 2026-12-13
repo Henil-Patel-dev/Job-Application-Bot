@@ -1,4 +1,5 @@
-import { NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
+import { logout } from "../services/userService";
 import {
   LayoutDashboard,
   BriefcaseBusiness,
@@ -12,6 +13,7 @@ import {
   X,
   Folder,
   Plug,
+  Sparkles,
 } from "lucide-react";
 
 const menuItems = [
@@ -55,17 +57,25 @@ const menuItems = [
     path: "/auto-apply",
     icon: Bot,
   },
+  {
+    name: "Cover Letter",
+    path: "/cover-letter",
+    icon: Sparkles,
+  },
 ];
 
 export default function Sidebar({ open, onClose }) {
   const navigate = useNavigate();
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch {
+      // Clear local state even if network fails
+    }
     localStorage.removeItem("isLoggedIn");
-    localStorage.removeItem("authToken");
     localStorage.removeItem("userEmail");
     localStorage.removeItem("userName");
-    localStorage.removeItem("userProfile");
     navigate("/login");
   };
 
@@ -88,16 +98,16 @@ export default function Sidebar({ open, onClose }) {
       >
 
         <div className="h-16 px-5 flex items-center justify-between border-b border-white/10">
-          <div>
-            <h1 className="text-base font-bold text-white">
-              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-indigo-600 text-[10px] mr-1">A</span>
-              AutoApply<span className="text-indigo-300">AI</span>
+          <Link to="/" onClick={onClose} className="block group">
+            <h1 className="text-base font-bold text-white group-hover:text-indigo-200 transition-colors">
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-indigo-600 text-[10px] mr-1.5">A</span>
+              AutoApply<span className="text-indigo-300"> Job</span>
             </h1>
 
             <p className="text-[9px] tracking-wide text-indigo-200/60 ml-6 -mt-0.5">
-              YOUR AI JOB AGENT
+              SMART JOB MATCHING
             </p>
-          </div>
+          </Link>
 
           <button
             onClick={onClose}
@@ -171,7 +181,7 @@ export default function Sidebar({ open, onClose }) {
 
         </nav>
 
-        <div className="p-3 border-t border-white/10">
+        <div className="p-3 border-t border-white/10 space-y-2">
 
           <button
             onClick={handleLogout}
@@ -180,6 +190,14 @@ export default function Sidebar({ open, onClose }) {
             <LogOut size={19} />
             Logout
           </button>
+
+          <div className="flex items-center justify-center gap-2 px-2 pb-1 text-[11px] text-indigo-200/60">
+            <Link to="/privacy" onClick={onClose} className="hover:text-white transition-colors">Privacy</Link>
+            <span>·</span>
+            <Link to="/terms" onClick={onClose} className="hover:text-white transition-colors">Terms</Link>
+            <span>·</span>
+            <a href="mailto:support@autoapplyjob.app" className="hover:text-white transition-colors">Contact</a>
+          </div>
 
         </div>
 

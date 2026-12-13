@@ -28,7 +28,7 @@ export default function Preferences() {
       setLoading(false);
     }).catch(err => {
       console.error(err);
-      localStorage.removeItem("authToken");
+      localStorage.removeItem("isLoggedIn");
       navigate("/login");
     });
   }, []);

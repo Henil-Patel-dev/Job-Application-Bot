@@ -1,7 +1,7 @@
 {
   "name": "worker-service",
   "version": "1.0.0",
-  "description": "Standalone Job Ingestion microservice for FresherRadar",
+  "description": "Standalone Job Ingestion microservice for AutoApply Job",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",

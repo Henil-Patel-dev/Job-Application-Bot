@@ -38,10 +38,17 @@ function computeMatchScore(resumeSkills = [], jobSkills = []) {
  *      keyword wins.
  */
 async function scoreApplication(resume, job) {
-  const keywordScore = computeMatchScore(resume.skills || [], job.skills || []);
+  const resumeSkills = resume.skills || [];
+  const jobSkills = job.skills || [];
+  const keywordScore = computeMatchScore(resumeSkills, jobSkills);
+  const resumeSet = new Set(resumeSkills.map(s => s.toLowerCase().trim()));
+  const matched = jobSkills.filter(s => resumeSet.has(s.toLowerCase().trim()));
+  const keywordRationale = matched.length > 0
+    ? `Matched ${matched.length} of ${jobSkills.length} required skills: ${matched.slice(0, 5).join(', ')}.`
+    : null;
 
   if (keywordScore >= 60) {
-    return { score: keywordScore, rationale: null };
+    return { score: keywordScore, rationale: keywordRationale };
   }
 
   if (resume.extractedText && job.description) {
@@ -50,12 +57,12 @@ async function scoreApplication(resume, job) {
       const finalScore = Math.max(keywordScore, semanticResult.score);
       return {
         score: finalScore,
-        rationale: finalScore === semanticResult.score ? semanticResult.rationale : null
+        rationale: finalScore === semanticResult.score ? semanticResult.rationale : keywordRationale
       };
     }
   }
 
-  return { score: keywordScore, rationale: null };
+  return { score: keywordScore, rationale: keywordRationale };
 }
 
-module.exports = { computeMatchScore, scoreApplication };
+module.exports = { computeMatchScore, scoreApplication, computeFinalScore: scoreApplication };

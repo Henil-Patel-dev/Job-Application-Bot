@@ -1,118 +1,75 @@
-# FresherRadar MVP (AutoApply Job Tracker)
+<div align="center">
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-Vercel-success?style=for-the-badge)](https://fresherradar.vercel.app)
+# AUTOAPPLY JOB
 
-An AI-powered job application tracker and matching system. This project allows job seekers to upload their resume, automatically extract skills, see AI-matched job recommendations, and track their application pipeline through a clean dashboard.
+**Autonomous job application tracker and ATS automation service.**
 
-This is a MERN stack (MongoDB, Express, React, Node.js) portfolio project built as an MVP.
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Vercel-black?style=for-the-badge)](https://autoapplyjob.vercel.app)
+[![API](https://img.shields.io/badge/API-Render-black?style=for-the-badge)](https://autoapplyjob-api.onrender.com/api/health)
 
----
+![Auto-Apply Demo](https://placehold.co/800x400/111111/FFFFFF/png?text=Auto-Apply+Playwright+Bot+In+Action) 
+*(Placeholder for final demo GIF)*
 
-## 🚀 Features Implemented
+</div>
 
-* **User Authentication:** JWT-based login and registration.
-* **Resume Upload & Parsing:** PDF uploads processed in-memory (to support cloud server deployments) with `pdf-parse`.
-* **AI Job Matching:** Automatically calculates a `matchScore` for every job based on the overlap between your resume skills and the job's required skills.
-* **Job Board & Applying:** Browse tailored jobs and apply with a single click.
-* **Application Tracking Kanban:** A dashboard view showing your applications grouped by status (Applied, In Review, Offer, Rejected).
-* **Live Stats Dashboard:** Real-time metrics on jobs matched, total applications, and your average AI Match Score.
-* **Profile Management:** Update your details and view the skills extracted from your resume.
+AutoApply Job is a MERN-stack portfolio project built to automate the tedious parts of the job search. It provides an ATS-style applicant dashboard with a twist: a background worker process that physically drives a Chromium browser to submit applications on your behalf.
 
----
+No fluff. No manual data entry.
 
-## 🚀 Advanced Features (Phase 7 Completed)
+## Core Capabilities
 
-The following features were initially excluded from the core MVP but have now been fully implemented and integrated:
+### 1. Real ATS Automation via Playwright
+While the Express server handles the REST API, a completely decoupled Node.js worker service polls the database for queued applications. It spins up a headless browser, navigates to the ATS portal, and fills complex application forms dynamically using Gemini for semantic field mapping.
 
-* **Cover Letter Generation:** AI-driven generation of tailored cover letters using Gemini, mapped directly to specific job descriptions and user profiles.
-* **AutoApply (Simulated):** A simulated batch application flow. (Note: Real browser automation to submit to platforms like LinkedIn/Naukri remains intentionally excluded due to ToS violation risks).
-* **Settings & Preferences:** Full management of user profiles, job search preferences, and notification settings synced with the database.
-* **OAuth Integrations:** Social login (Google and GitHub) via Passport.js.
+### 2. Two-Tier Match Scoring
+Every job is scored against your uploaded resume in real time.
+- **Tier 1 (Zero Cost):** Fast, exact-match keyword extraction.
+- **Tier 2 (Semantic Fallback):** If the keyword score drops below 60, it streams 2,000 characters of the resume and the job description to `gemini-2.5-flash` to evaluate the true semantic overlap.
 
----
+### 3. In-Memory Resume Parsing
+Upload a PDF, and it is instantly parsed via `pdf-parse` in memory. Skills and text are extracted, scored, and the raw file is streamed directly to Cloudinary without ever touching the local disk.
 
-## 🧠 Scoring Logic (How it works)
+*(Standard features include: Kanban application tracker, Gemini-powered cover letter generation, Interview Q&A prep, and OAuth via Passport.js).*
 
-The AI match score uses a simple, transparent overlap formula instead of black-box machine learning.
-This ensures it is explainable, fast, and reliable.
+## Architecture
 
-**Formula:**
-`Match Score = (Matched Skills / Total Job Required Skills) * 100`
+AutoApply Job runs on a three-tier architecture sharing a single MongoDB cluster.
 
-If a job requires `['React', 'Node.js', 'MongoDB']` and your resume contains `['React', 'Node.js']`, your match score is **66%**.
+```mermaid
+graph TD
+    Client[React SPA] -->|JWT| API(Express Server: port 5001)
+    API -->|Write| DB[(MongoDB Atlas)]
+    Worker[Worker Service] -->|Poll| DB
+    Worker -->|Playwright| Web[ATS Web Portals]
+    API -.->|Upload stream| Cloudinary[Cloudinary]
+    API -.->|Prompt| Gemini[Google Gemini]
+```
 
----
+## Quick Start
 
-## 💻 Setup & Installation
+Get the entire stack running locally in under 60 seconds.
 
-### 1. Clone the repository
+**Prerequisites:** Node 18+, MongoDB, Cloudinary credentials, and a Gemini API key.
+
 ```bash
-git clone <repository_url>
-cd Project
+# Clone and install dependencies across all three services
+git clone <repo_url> Project && cd Project
+npm install --prefix frontend && npm install --prefix server && npm install --prefix worker-service
+
+# Configure environment (fill in the missing keys in .env files)
+cp server/.env.example server/.env
+cp frontend/.env.example frontend/.env
+cp worker-service/.env.example worker-service/.env
+
+# Seed database & boot the stack concurrently
+(cd server && node seed.js && npm run dev) & \
+(cd frontend && npm run dev) & \
+(cd worker-service && npm start)
 ```
 
-### 2. Environment Variables
-Both the `frontend` and `server` require `.env` files. You can copy the provided `.env.example` templates.
+## Documentation
 
-**Server (`server/.env`):**
-```env
-MONGO_URI=mongodb://127.0.0.1:27017/fresherradar
-JWT_SECRET=your_jwt_secret_here
-PORT=5001
-FRONTEND_URL=http://localhost:5173
-CLOUDINARY_CLOUD_NAME=your_cloudinary_cloud_name
-CLOUDINARY_API_KEY=your_cloudinary_api_key
-CLOUDINARY_API_SECRET=your_cloudinary_api_secret
-```
-
-**Frontend (`frontend/.env`):**
-```env
-VITE_API_URL=http://localhost:5001/api
-```
-
-### 3. Install Dependencies
-Install packages for both environments:
-```bash
-# Server
-cd server
-npm install
-
-# Frontend
-cd ../frontend
-npm install
-```
-
-### 4. Seed the Database
-Populate the database with sample jobs:
-```bash
-cd server
-node seed.js
-```
-
-### 5. Run the Application
-Start both the backend and frontend development servers.
-
-**Terminal 1 (Backend):**
-```bash
-cd server
-npm run dev
-```
-
-**Terminal 2 (Frontend):**
-```bash
-cd frontend
-npm run dev
-```
-
-The app will be available at `http://localhost:5173`.
-
----
-
-## ☁️ Server Deployment Notes
-
-This project is structured for easy deployment to cloud platforms (e.g., Render, Heroku, Vercel).
-* **Storage:** File uploads (resumes) use `multer`'s `memoryStorage` and upload streams to **Cloudinary**. This prevents data loss on ephemeral server environments where local disk storage resets on restart.
-* **Database:** Connect your production `MONGO_URI` in the server environment variables.
-* **CORS:** The server allows requests from `process.env.FRONTEND_URL`. Ensure you set this to your deployed frontend domain.
-# job-Radar
-# job-Radar
+- [`ARCHITECTURE.md`](ARCHITECTURE.md) — System boundaries, request flows, and data architecture.
+- [`TECHNICAL_DESIGN.md`](TECHNICAL_DESIGN.md) — Data models and scoring algorithm deep-dives.
+- [`FLOW.md`](FLOW.md) — API route schemas and sequence diagrams.
+- [`DEPLOYMENT.md`](DEPLOYMENT.md) — Production deployment guide (Render + Vercel).

@@ -10,6 +10,7 @@ const PAGE_TITLES = {
   "/preferences":  "Preferences",
   "/connections":  "Connections",
   "/auto-apply":   "Auto Apply",
+  "/cover-letter": "Cover Letter",
   "/profile":      "Profile",
   "/settings":     "Settings",
 };

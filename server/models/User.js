@@ -48,6 +48,13 @@ const userSchema = new mongoose.Schema({
     locationPreference: { type: Boolean, default: true },
     generateCoverLetters: { type: Boolean, default: true },
     notifications: { type: Boolean, default: true }
+  },
+  connections: {
+    linkedin: {
+      connected: { type: Boolean, default: false },
+      encryptedCookies: { type: String, default: '' },
+      updatedAt: { type: Date }
+    }
   }
 });
 

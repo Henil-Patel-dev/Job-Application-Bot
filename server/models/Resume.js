@@ -8,4 +8,6 @@ const resumeSchema = new mongoose.Schema({
   uploadedAt:    { type: Date, default: Date.now }
 });
 
+resumeSchema.index({ user: 1 });
+
 module.exports = mongoose.model('Resume', resumeSchema);

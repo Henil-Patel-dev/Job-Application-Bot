@@ -2,11 +2,13 @@ const User = require('../models/User');
 const Application = require('../models/Application');
 const Job = require('../models/Job');
 const Resume = require('../models/Resume');
+const AutoApplyTask = require('../models/AutoApplyTask');
 const { scoreApplication } = require('../utils/score');
+const { notifyUser } = require('../utils/sseManager');
 
 
 async function executeAutoApply(userId) {
-  const user = await User.findById(userId);
+  const user = await User.findById(userId).lean();
   if (!user || !user.autoApply || !user.autoApply.active) {
     throw new Error('Auto apply is not active.');
   }
@@ -14,37 +16,45 @@ async function executeAutoApply(userId) {
   const { minMatchScore, maxPerDay } = user.autoApply;
   
   // Find jobs not yet applied to
-  const existingApps = await Application.find({ user: userId }).select('job');
+  const existingApps = await Application.find({ user: userId }).select('job').lean();
   const appliedJobIds = existingApps.map(a => a.job);
   
-  const jobs = await Job.find({ _id: { $nin: appliedJobIds } });
-  const resume = await Resume.findOne({ user: userId });
+  const [jobs, resume] = await Promise.all([
+    Job.find({ _id: { $nin: appliedJobIds } }).sort({ postedAt: -1 }).limit(100).lean(),
+    Resume.findOne({ user: userId }).lean()
+  ]);
   
   let appliedCount = 0;
-  
-  for (const job of jobs) {
-    if (appliedCount >= maxPerDay) break;
-    
-    let score = 0;
-    let scoreRationale = '';
-    
-    if (resume) {
-      const finalResult = await scoreApplication(resume, job);
-      score = finalResult.score;
-      if (finalResult.rationale) {
-        scoreRationale = finalResult.rationale;
+  const BATCH_SIZE = 5;
+
+  for (let i = 0; i < jobs.length && appliedCount < maxPerDay; i += BATCH_SIZE) {
+    const batch = jobs.slice(i, i + BATCH_SIZE);
+    const scored = await Promise.allSettled(
+      batch.map(async (job) => {
+        const res = resume ? await scoreApplication(resume, job) : { score: 0 };
+        return { job, score: res.score || 0 };
+      })
+    );
+
+    for (const outcome of scored) {
+      if (appliedCount >= maxPerDay) break;
+      if (outcome.status !== 'fulfilled') continue;
+      const { job, score } = outcome.value;
+      if (score >= minMatchScore) {
+        const task = await AutoApplyTask.create({
+          user: userId,
+          job: job._id,
+          status: 'Queued',
+          logs: [{ message: 'Task enqueued by auto-apply scheduler.' }]
+        });
+        notifyUser(userId, {
+          type: 'task_created',
+          taskId: String(task._id),
+          status: 'Queued',
+          log: 'Task enqueued by auto-apply scheduler.'
+        });
+        appliedCount++;
       }
-    }
-    
-    if (score >= minMatchScore) {
-      const AutoApplyTask = require('../models/AutoApplyTask');
-      await AutoApplyTask.create({
-        user: userId,
-        job: job._id,
-        status: 'Queued',
-        logs: [{ message: 'Task enqueued by auto-apply scheduler.' }]
-      });
-      appliedCount++;
     }
   }
   

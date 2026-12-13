@@ -75,7 +75,6 @@ async function runScrapeCycle() {
 
 // ─── HTTP server (keep-alive health endpoint) ─────────────────────────────────
 const app = express();
-app.use('/screenshots', express.static(require('path').join(__dirname, 'screenshots')));
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', lastScrapedAt });
@@ -84,6 +83,10 @@ app.get('/health', (_req, res) => {
 // ATS Testing endpoint (isolated from cron loop)
 app.use(express.json());
 app.post('/api/test-ats-apply', async (req, res) => {
+  const secret = req.headers['x-worker-secret'];
+  if (!secret || secret !== process.env.WORKER_SECRET) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
   const { url, userProfile, job } = req.body;
   if (!url) return res.status(400).json({ error: 'url is required' });
 
@@ -110,16 +113,101 @@ async function start() {
   const server = http.createServer(app);
 
   const wss = new WebSocketServer({ server });
+  const { chromium } = require('playwright');
+  const { encryptCookies } = require('./utils/cookieCrypto');
+  const User = require('./models/User');
+
   wss.on('connection', (ws) => {
-    console.log('[Scraper] New WS connection for Proxy Login');
-    ws.on('message', (message) => {
-      console.log('received: %s', message);
-      // MVP placeholder: simulate successful login after receiving credentials/actions
-      setTimeout(() => {
-        ws.send(JSON.stringify({ type: 'success', cookies: [{ name: 'li_at', value: 'dummy_cookie' }] }));
-      }, 2000);
+    let browser = null;
+    let page = null;
+    let context = null;
+    let frameTimer = null;
+    let closed = false;
+
+    const cleanup = async () => {
+      closed = true;
+      if (frameTimer) clearInterval(frameTimer);
+      if (browser) await browser.close().catch(() => {});
+      browser = null;
+      page = null;
+      context = null;
+    };
+
+    const send = (obj) => {
+      if (!closed && ws.readyState === 1) ws.send(JSON.stringify(obj));
+    };
+
+    ws.on('close', cleanup);
+
+    ws.on('message', async (raw) => {
+      let msg;
+      try { msg = JSON.parse(raw); } catch (_) { return; }
+
+      if (msg.action === 'start_login') {
+        try {
+          send({ type: 'status', message: 'Verifying session...' });
+          const apiBase = (process.env.MAIN_API_URL || 'http://localhost:5001/api').replace(/\/$/, '');
+          const meRes = await fetch(`${apiBase}/auth/me`, {
+            headers: { Authorization: `Bearer ${msg.token || ''}` }
+          });
+          if (!meRes.ok) {
+            send({ type: 'error', message: 'Unauthorized. Please log in again.' });
+            return ws.close();
+          }
+          const user = await meRes.json();
+
+          send({ type: 'status', message: 'Launching remote LinkedIn browser...' });
+          browser = await chromium.launch({
+            headless: true,
+            args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
+          });
+          context = await browser.newContext({ viewport: { width: 1024, height: 640 } });
+          page = await context.newPage();
+          await page.goto('https://www.linkedin.com/login', { waitUntil: 'domcontentloaded', timeout: 30000 });
+          send({ type: 'status', message: 'Click on the page below to sign in to LinkedIn.' });
+
+          const sendFrame = async () => {
+            if (closed || !page || busy) return;
+            busy = true;
+            try {
+              const cookies = await context.cookies('https://www.linkedin.com');
+              const liAt = cookies.find((c) => c.name === 'li_at' && c.value);
+              if (liAt) {
+                const encryptedCookies = encryptCookies(cookies);
+                await User.findByIdAndUpdate(user._id, {
+                  $set: { 'connections.linkedin': { connected: true, encryptedCookies, updatedAt: new Date() } }
+                });
+                send({ type: 'success' });
+                await cleanup();
+                return;
+              }
+              const buf = await page.screenshot({ type: 'jpeg', quality: 60 });
+              send({ type: 'frame', image: buf.toString('base64') });
+            } catch (_) {
+              // Ignore transient navigation/frame errors
+            } finally {
+              busy = false;
+            }
+          };
+
+          let busy = false;
+          frameTimer = setInterval(sendFrame, 900);
+          sendFrame();
+        } catch (err) {
+          send({ type: 'error', message: err.message || 'Failed to launch remote browser.' });
+          await cleanup();
+        }
+      } else if (msg.action === 'click' && page) {
+        await page.mouse.click(Number(msg.x) || 0, Number(msg.y) || 0).catch(() => {});
+        setTimeout(() => page?.screenshot({ type: 'jpeg', quality: 60 }).then((b) => send({ type: 'frame', image: b.toString('base64') })).catch(() => {}), 150);
+      } else if (msg.action === 'type' && page && msg.text) {
+        await page.keyboard.type(String(msg.text)).catch(() => {});
+        setTimeout(() => page?.screenshot({ type: 'jpeg', quality: 60 }).then((b) => send({ type: 'frame', image: b.toString('base64') })).catch(() => {}), 120);
+      } else if (msg.action === 'key' && page && msg.key) {
+        await page.keyboard.press(String(msg.key)).catch(() => {});
+        setTimeout(() => page?.screenshot({ type: 'jpeg', quality: 60 }).then((b) => send({ type: 'frame', image: b.toString('base64') })).catch(() => {}), 150);
+      }
     });
-    ws.send(JSON.stringify({ type: 'status', message: 'Connected to headless browser proxy...' }));
   });
 
   server.listen(PORT, () => console.log(`[Scraper] Health & WS endpoint listening on port ${PORT}.`));

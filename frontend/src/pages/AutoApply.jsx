@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { FloppyDisk, Play, Spinner, Link as LinkIcon, CheckCircle, Copy, RocketLaunch } from "@phosphor-icons/react";
 import { getMyProfile, updateMyProfile } from "../services/userService";
-import { getAutoApplyQueue, applyToJob, runAutoApply, enqueueAutoApplyTask, getAutoApplyTasks, cancelAutoApplyTask, resumeAutoApplyTask } from "../services/applicationService";
+import { getAutoApplyQueue, runAutoApply, enqueueAutoApplyTask, getAutoApplyTasks, cancelAutoApplyTask, resumeAutoApplyTask } from "../services/applicationService";
 import { Link } from "react-router-dom";
 
 export default function AutoApply() {
@@ -52,7 +52,7 @@ export default function AutoApply() {
       })
       .catch((err) => {
         console.error(err);
-        localStorage.removeItem("authToken");
+        localStorage.removeItem("isLoggedIn");
         navigate("/login");
       })
       .finally(() => setLoading(false));
@@ -60,13 +60,15 @@ export default function AutoApply() {
 
   // Subscribe to SSE stream for real-time task status updates
   useEffect(() => {
-    const token = localStorage.getItem('authToken');
-    if (!token) return;
     const API = import.meta.env.VITE_API_URL;
-    const es = new EventSource(`${API}/auto-apply/stream?token=${token}`);
+    const es = new EventSource(`${API}/auto-apply/stream`, { withCredentials: true });
     es.onmessage = (e) => {
       try {
-        const { taskId, status, log } = JSON.parse(e.data);
+        const { type, taskId, status, log } = JSON.parse(e.data);
+        if (type === 'task_created') {
+          getAutoApplyTasks().then(setTasks).catch(console.error);
+          return;
+        }
         if (!taskId) return;
         setTasks(prev => prev.map(t => {
           if (t._id !== taskId) return t;
@@ -127,6 +129,7 @@ export default function AutoApply() {
       setRunningAgent(true);
       const res = await runAutoApply();
       alert(res.message || "Auto-Apply Agent started successfully!");
+      getAutoApplyTasks().then(setTasks).catch(console.error);
     } catch (err) {
       alert("Failed to start agent: " + err.message);
     } finally {
@@ -304,7 +307,7 @@ export default function AutoApply() {
                     <div className="flex items-center gap-4 shrink-0">
                       {task.screenshotUrl && (
                         <a
-                          href={`${import.meta.env.VITE_WORKER_URL}${task.screenshotUrl}`}
+                          href={`${import.meta.env.VITE_API_URL}/auto-apply/task/${task._id}/screenshot`}
                           target="_blank"
                           rel="noreferrer"
                           className="text-xs text-indigo-600 hover:text-indigo-800 font-medium transition-colors"
@@ -448,8 +451,7 @@ export default function AutoApply() {
             
             <div className="p-6 space-y-5">
               <div className="bg-amber-50 border border-amber-100 text-amber-800 p-4 rounded-xl text-sm leading-relaxed">
-                <strong>Consent-Gated Auto-Fill:</strong> FresherRadar never submits forms automatically. 
-                Use the quick-copy buttons below to paste your profile data into the employer's application form.
+                <strong>Quick-Copy &amp; Auto-Apply:</strong> Copy your profile details below to fill out the form manually, or click <strong>Mark as Applied</strong> to enqueue this job for the Auto-Apply worker.
               </div>
               
               <div className="flex gap-4 items-center">
@@ -498,7 +500,7 @@ export default function AutoApply() {
                   <h4 className="font-semibold text-sm">Cover Letter Generator</h4>
                   <p className="text-xs text-slate-500">Go to the AI Cover Letter tool to draft a letter for this specific job.</p>
                 </div>
-                <Link to="/cover-letter" className="text-indigo-600 font-medium text-sm flex items-center gap-1 hover:underline">
+                <Link to={`/cover-letter?jobId=${selectedJob._id}`} className="text-indigo-600 font-medium text-sm flex items-center gap-1 hover:underline">
                   <LinkIcon size={16} weight="bold"/> Open Generator
                 </Link>
               </div>

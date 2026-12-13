@@ -6,24 +6,27 @@ const { computeMatchScore } = require('../utils/score');
 
 exports.getQueue = async (req, res) => {
   try {
-    const user = await User.findById(req.user.id);
+    const user = await User.findById(req.user.id).lean();
     if (!user || !user.autoApply || !user.autoApply.active) {
       return res.status(400).json({ message: 'Auto apply is not active.' });
     }
 
     const { minMatchScore } = user.autoApply;
     
-    const existingApps = await Application.find({ user: req.user.id }).select('job');
+    const existingApps = await Application.find({ user: req.user.id }).select('job').lean();
     const appliedJobIds = existingApps.map(a => a.job);
     
     let jobQuery = { _id: { $nin: appliedJobIds } };
     if (user.preferences && user.preferences.jobRole) {
        // Filter by jobRole keyword if set
-       jobQuery.title = { $regex: user.preferences.jobRole, $options: 'i' };
+       const safeRole = String(user.preferences.jobRole).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+       jobQuery.title = { $regex: safeRole, $options: 'i' };
     }
     
-    const jobs = await Job.find(jobQuery);
-    const resume = await Resume.findOne({ user: req.user.id });
+    const [jobs, resume] = await Promise.all([
+      Job.find(jobQuery).sort({ postedAt: -1 }).limit(200).lean(),
+      Resume.findOne({ user: req.user.id }).lean()
+    ]);
     const userSkills = resume && resume.skills ? resume.skills : [];
     
     const queue = [];
@@ -32,7 +35,7 @@ exports.getQueue = async (req, res) => {
       const score = computeMatchScore(userSkills, job.skills);
       if (score >= minMatchScore) {
         queue.push({
-          ...job.toObject(),
+          ...job,
           matchScore: score
         });
       }
@@ -49,7 +52,15 @@ exports.getQueue = async (req, res) => {
 
 exports.enqueueTask = async (req, res) => {
   try {
-    const { jobId } = req.body;
+    const { jobId } = req.body || {};
+    const mongoose = require('mongoose');
+    if (!jobId || !mongoose.Types.ObjectId.isValid(jobId)) {
+      return res.status(400).json({ message: 'Valid jobId is required.' });
+    }
+    const jobExists = await Job.exists({ _id: jobId });
+    if (!jobExists) {
+      return res.status(404).json({ message: 'Job not found.' });
+    }
     const AutoApplyTask = require('../models/AutoApplyTask');
     const task = await AutoApplyTask.create({
       user: req.user.id,

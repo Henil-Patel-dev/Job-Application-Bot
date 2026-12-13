@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Allow: /privacy
+Allow: /terms
+Disallow: /dashboard
+Disallow: /profile
+Disallow: /settings
+Disallow: /vault
+Disallow: /connections

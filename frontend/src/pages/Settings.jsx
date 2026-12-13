@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { FloppyDisk, Bell, Shield, EnvelopeSimple, CircleNotch, ShieldCheck } from "@phosphor-icons/react";
 import { getMyProfile, updateMyProfile } from "../services/userService";
 
-const tabs = ["Account", "Notifications", "Privacy", "Security"];
+const tabs = ["Account", "Notifications", "Privacy"];
 
 const defaultSettings = {
   notifications: { email: true, jobAlerts: true, applicationUpdates: true },
@@ -26,7 +26,7 @@ export default function Settings() {
       setLoading(false);
     }).catch(err => {
       console.error(err);
-      localStorage.removeItem("authToken");
+      localStorage.removeItem("isLoggedIn");
       navigate("/login");
     });
   }, []);
@@ -266,33 +266,6 @@ export default function Settings() {
                 {saving ? <CircleNotch size={18} className="animate-spin" /> : <FloppyDisk size={18} />}
                 {saving ? "Saving..." : "Save Changes"}
               </button>
-            </div>
-          </div>
-        )}
-
-        {tab === "Security" && (
-          <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
-            <div className="flex items-center gap-2 mb-2">
-              <h2 className="font-semibold text-lg text-slate-900">Security</h2>
-              <span className="bg-indigo-100 text-indigo-700 text-[10px] uppercase font-bold px-2 py-0.5 rounded-full tracking-wider">Coming Soon</span>
-            </div>
-            <p className="text-sm text-slate-500 mb-8">Password updates are not supported in the MVP demo environment.</p>
-            
-            <div className="p-6 border border-slate-200/60 rounded-xl bg-slate-50 max-w-md opacity-60 pointer-events-none relative overflow-hidden">
-              <div className="space-y-5">
-                <div>
-                  <label className="text-sm font-medium text-slate-700 block mb-1.5">Current Password</label>
-                  <input type="password" placeholder="••••••••" className="w-full border border-slate-300 rounded-lg p-2.5 text-sm outline-none" />
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-slate-700 block mb-1.5">New Password</label>
-                  <input type="password" placeholder="••••••••" className="w-full border border-slate-300 rounded-lg p-2.5 text-sm outline-none" />
-                </div>
-                
-                <button disabled className="mt-2 bg-slate-300 text-white px-5 py-2.5 rounded-lg flex items-center gap-2 text-sm font-medium">
-                  <FloppyDisk size={18} /> Update Password
-                </button>
-              </div>
             </div>
           </div>
         )}

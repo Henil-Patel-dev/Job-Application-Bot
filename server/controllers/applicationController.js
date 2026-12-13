@@ -1,3 +1,4 @@
+const mongoose    = require('mongoose');
 const Application = require('../models/Application');
 const Job         = require('../models/Job');
 const Resume      = require('../models/Resume');
@@ -7,7 +8,10 @@ const { ask } = require('../adapters/geminiAdapter');
 
 exports.createApplication = async (req, res) => {
   try {
-    const { jobId } = req.body;
+    const { jobId } = req.body || {};
+    if (!jobId || !mongoose.Types.ObjectId.isValid(jobId)) {
+      return res.status(400).json({ message: 'Valid jobId is required' });
+    }
 
     const job = await Job.findById(jobId);
     if (!job) return res.status(404).json({ message: 'Job not found' });
@@ -37,6 +41,9 @@ exports.createApplication = async (req, res) => {
     await application.save();
     res.status(201).json(application);
   } catch (err) {
+    if (err.code === 11000) {
+      return res.status(400).json({ message: 'Already applied' });
+    }
     if (err.name === 'ValidationError') {
       return res.status(400).json({ message: err.message });
     }
@@ -49,7 +56,9 @@ exports.getMyApplications = async (req, res) => {
     const applications = await Application
       .find({ user: req.user.id })
       .populate('job', 'title company location type salary skills')
-      .sort({ appliedAt: -1 });
+      .sort({ appliedAt: -1 })
+      .limit(200)
+      .lean();
     res.json(applications);
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
@@ -60,7 +69,8 @@ exports.getApplicationById = async (req, res) => {
   try {
     const application = await Application
       .findOne({ _id: req.params.id, user: req.user.id })
-      .populate('job', 'title company location type salary skills description');
+      .populate('job', 'title company location type salary skills description')
+      .lean();
     if (!application) return res.status(404).json({ message: 'Application not found' });
     res.json(application);
   } catch (err) {
@@ -70,33 +80,51 @@ exports.getApplicationById = async (req, res) => {
 
 exports.generateCoverLetter = async (req, res) => {
   try {
-    const { jobId, tone } = req.body;
-    
-    const job = await Job.findById(jobId);
-    if (!job) return res.status(404).json({ message: 'Job not found' });
-    
+    const { jobId, tone, customTitle, customCompany, customDescription } = req.body;
+
+    let targetTitle = customTitle?.trim();
+    let targetCompany = customCompany?.trim() || 'the company';
+    let targetDesc = customDescription?.trim();
+
+    if (jobId) {
+      const job = await Job.findById(jobId);
+      if (!job) return res.status(404).json({ message: 'Job not found' });
+      targetTitle = job.title;
+      targetCompany = job.company;
+      targetDesc = job.description || '';
+    } else if (!targetTitle || !targetDesc) {
+      return res.status(400).json({ message: 'Provide either jobId or customTitle and customDescription.' });
+    }
+
     const resume = await Resume.findOne({ user: req.user.id });
     const skills = (resume && resume.skills && resume.skills.length > 0) ? resume.skills.join(', ') : 'varied skills';
+    const resumeContext = resume?.extractedText ? resume.extractedText.substring(0, 2500) : '';
 
     const User = require('../models/User');
     const userData = await User.findById(req.user.id);
     const name = userData ? userData.name : 'Applicant';
-    
+
     const prompt = `You are writing a professional cover letter.
 Candidate name: ${name}
-Target role: ${job.title} at ${job.company}
+Target role: ${targetTitle} at ${targetCompany}
 Candidate skills: ${skills}
-Job requirements: ${job.description ? job.description.substring(0, 2000) : 'Not specified'}
+${resumeContext ? `Candidate resume excerpt:\n${resumeContext}\n` : ''}Job requirements: ${targetDesc ? targetDesc.substring(0, 2000) : 'Not specified'}
 Tone: ${tone || 'Professional'}
 
-Rules: 
-- Factual only.
+Rules:
+- Factual only; ground achievements in the candidate resume excerpt and skills provided.
 - Keep it to one page.
 - Do not use filler phrases like "I am excited to apply" or "team player".
-- Be specific about how the candidate's skills match the job requirements.
+- Be specific about how the candidate's skills and experience match the job requirements.
 - Output ONLY the cover letter text, no preamble or markdown formatting.`;
 
     const letter = await ask(prompt);
+    if (jobId) {
+      await Application.findOneAndUpdate(
+        { user: req.user.id, job: jobId },
+        { coverLetter: letter }
+      );
+    }
     res.json({ coverLetter: letter });
   } catch (err) {
     console.error("Cover Letter Gen Error:", err);
@@ -110,14 +138,15 @@ Rules:
 
 exports.runAutoApply = async (req, res) => {
   try {
-    const { executeAutoApply } = require('../services/autoApplyService');
-    const { appliedCount } = await executeAutoApply(req.user.id);
-    
-    res.json({ message: `Successfully simulated auto-application to ${appliedCount} jobs.` });
-  } catch (err) {
-    if (err.message === 'Auto apply is not active.') {
-      return res.status(400).json({ message: err.message });
+    const User = require('../models/User');
+    const user = await User.findById(req.user.id).select('autoApply.active');
+    if (!user || !user.autoApply || !user.autoApply.active) {
+      return res.status(400).json({ message: 'Auto apply is not active.' });
     }
+    const { executeAutoApply } = require('../services/autoApplyService');
+    executeAutoApply(req.user.id).catch((err) => console.error('Auto Apply Error:', err));
+    res.status(202).json({ message: 'Auto-apply started in background. Watch Live Tracking for updates.' });
+  } catch (err) {
     console.error("Auto Apply Error:", err);
     res.status(500).json({ message: 'Server error' });
   }
@@ -125,19 +154,23 @@ exports.runAutoApply = async (req, res) => {
 
 exports.recordOutcome = async (req, res) => {
   try {
-    const { status, outcomeNote } = req.body;
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid application ID' });
+    }
+    const { status, outcomeNote } = req.body || {};
     
-    if (!['offer', 'rejected', 'no response'].includes(status)) {
+    if (!['in review', 'interviewing', 'offer', 'rejected', 'no response'].includes(status)) {
       return res.status(400).json({ message: 'Invalid final status' });
+    }
+
+    const updateFields = { status, outcomeNote };
+    if (['offer', 'rejected', 'no response'].includes(status)) {
+      updateFields.outcomeAt = new Date();
     }
     
     const application = await Application.findOneAndUpdate(
       { _id: req.params.id, user: req.user.id },
-      { 
-        status, 
-        outcomeNote, 
-        outcomeAt: new Date() 
-      },
+      updateFields,
       { new: true }
     ).populate('job', 'title company location type salary skills description');
     
@@ -152,14 +185,18 @@ exports.recordOutcome = async (req, res) => {
 
 exports.generateInterviewPrep = async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid application ID' });
+    }
     const application = await Application.findOne({ _id: req.params.id, user: req.user.id }).populate('job');
     if (!application) return res.status(404).json({ message: 'Application not found' });
     
     const job = application.job;
+    if (!job) return res.status(404).json({ message: 'Associated job not found' });
     
     const prompt = `Given this job description, generate 8 likely interview questions (mix of technical and behavioral) with brief guidance on how to answer each.
 Role: ${job.title} at ${job.company}
-Key skills required: ${job.skills.join(', ')}
+Key skills required: ${(job.skills || []).join(', ')}
 Description: ${job.description ? job.description.substring(0, 2000) : 'Not specified'}
 
 Format the response as a JSON array of objects, with each object having "question" and "guidance" string properties. Do not output markdown code blocks around the JSON, just the raw JSON array.`;

@@ -8,7 +8,7 @@ const uploadToCloudinary = (buffer, publicId) => {
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
       {
-        folder: 'fresherradar_resumes',
+        folder: 'autoapplyjob_resumes',
         public_id: publicId,
         resource_type: 'raw',
         format: 'pdf',
@@ -50,33 +50,36 @@ exports.createResume = async (req, res) => {
       uploadedAt: new Date()
     };
     
-    // Extract profile info via Gemini
-    let extractedProfile = null;
-    try {
-      const { GoogleGenAI } = require('@google/genai');
-      if (process.env.GEMINI_API_KEY) {
+    // Extract profile info via Gemini (bounded timeout) in parallel with Resume lookup
+    const extractProfilePromise = (async () => {
+      try {
+        const { GoogleGenAI } = require('@google/genai');
+        if (!process.env.GEMINI_API_KEY) return null;
         const genai = new GoogleGenAI({});
         const prompt = `Extract the following details from this resume text: name, email, phone, location, a short professional headline, and a short summary (about).
         Return ONLY a raw JSON object with these keys: "name", "email", "phone", "location", "headline", "about". Leave empty string if not found. Do not include markdown formatting.
         Resume text:
         ${extractedText.substring(0, 3000)}`;
-        
-        const result = await genai.models.generateContent({
-          model: 'gemini-3.8-flash',
-          contents: prompt,
-        });
+        const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Gemini timeout')), 6000));
+        const result = await Promise.race([
+          genai.models.generateContent({ model: 'gemini-2.5-flash', contents: prompt }),
+          timeout
+        ]);
         let text = result.text.trim();
         if (text.startsWith('```json')) text = text.substring(7);
         if (text.startsWith('```')) text = text.substring(3);
         if (text.endsWith('```')) text = text.substring(0, text.length - 3);
-        
-        extractedProfile = JSON.parse(text);
+        return JSON.parse(text);
+      } catch (parseErr) {
+        console.error('Failed to parse profile info from resume:', parseErr.message);
+        return null;
       }
-    } catch (parseErr) {
-      console.error('Failed to parse profile info from resume:', parseErr);
-    }
+    })();
 
-    const existing = await Resume.findOne({ user: req.user.id });
+    const [extractedProfile, existing] = await Promise.all([
+      extractProfilePromise,
+      Resume.findOne({ user: req.user.id })
+    ]);
     let finalResume;
     if (existing) {
       Object.assign(existing, updateData);
@@ -97,7 +100,7 @@ exports.createResume = async (req, res) => {
 
 exports.getMyResume = async (req, res) => {
   try {
-    const resume = await Resume.findOne({ user: req.user.id });
+    const resume = await Resume.findOne({ user: req.user.id }).lean();
     res.json(resume || {});
   } catch (err) {
     res.status(500).json({ message: 'Server error' });

@@ -24,9 +24,11 @@ ${jobDescription.substring(0, 1500)}`;
 
     const text = await ask(prompt);
     const data = JSON.parse(text);
+    const rawScore = Number(data.score);
+    if (!Number.isFinite(rawScore)) return null;
     return {
-      score: parseInt(data.score, 10),
-      rationale: data.rationale
+      score: Math.min(100, Math.max(0, Math.round(rawScore))),
+      rationale: typeof data.rationale === 'string' ? data.rationale : ''
     };
   } catch (err) {
     console.error("Gemini Scoring Error:", err.message);

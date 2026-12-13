@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
+import Footer from "../components/Footer";
 import {
   ArrowRight,
   CheckCircle,
@@ -34,9 +35,10 @@ export default function LandingPage() {
 
   const navigate = useNavigate();
   const location = useLocation();
+  const isLoggedIn = localStorage.getItem("isLoggedIn") === "true";
 
   useEffect(() => {
-    if (localStorage.getItem("authToken")) {
+    if (isLoggedIn && location.pathname === "/login") {
       navigate("/dashboard", { replace: true });
       return;
     }
@@ -45,7 +47,7 @@ export default function LandingPage() {
       setShowLogin(true);
       setError("OAuth authentication failed. Please try again or use email login.");
     }
-  }, [location, navigate]);
+  }, [isLoggedIn, location, navigate]);
 
   const openLogin = () => {
     setShowLogin(true);
@@ -66,6 +68,7 @@ export default function LandingPage() {
     try {
       const response = await fetch(`${import.meta.env.VITE_API_URL}/auth/login`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
@@ -76,7 +79,7 @@ export default function LandingPage() {
         return;
       }
 
-      localStorage.setItem("authToken", data.token);
+      localStorage.setItem("isLoggedIn", "true");
       localStorage.setItem("userEmail", data.user.email);
       localStorage.setItem("userName", data.user.name);
 
@@ -104,22 +107,31 @@ export default function LandingPage() {
             <div className="w-8 h-8 bg-indigo-600 text-white flex items-center justify-center rounded-lg shadow-sm group-hover:bg-indigo-700 transition-colors">
               <Robot weight="fill" size={20} />
             </div>
-            <span className="font-bold text-lg tracking-tight text-slate-900">AutoApply</span>
+            <span className="font-bold text-lg tracking-tight text-slate-900">AutoApply Job</span>
           </Link>
 
           <div className="hidden md:flex items-center gap-8">
             <a href="#benefits" className="text-sm font-medium text-slate-500 hover:text-slate-900 transition-colors">Benefits</a>
             <a href="#how-it-works" className="text-sm font-medium text-slate-500 hover:text-slate-900 transition-colors">How It Works</a>
             <a href="#about" className="text-sm font-medium text-slate-500 hover:text-slate-900 transition-colors">About</a>
+            <a href="#faq" className="text-sm font-medium text-slate-500 hover:text-slate-900 transition-colors">FAQ</a>
           </div>
 
           <div className="hidden md:flex items-center gap-4">
-            <button onClick={openLogin} className="text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors px-3 py-2">
-              Sign in
-            </button>
-            <Link to="/register" className="inline-flex items-center justify-center h-9 px-4 rounded-lg bg-indigo-600 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">
-              Get Started
-            </Link>
+            {isLoggedIn ? (
+              <Link to="/dashboard" className="inline-flex items-center justify-center h-9 px-4 rounded-lg bg-indigo-600 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 transition-all">
+                Go to Dashboard
+              </Link>
+            ) : (
+              <>
+                <button onClick={openLogin} className="text-sm font-medium text-slate-600 hover:text-slate-900 transition-colors px-3 py-2">
+                  Sign in
+                </button>
+                <Link to="/register" className="inline-flex items-center justify-center h-9 px-4 rounded-lg bg-indigo-600 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">
+                  Get Started
+                </Link>
+              </>
+            )}
           </div>
 
           <button className="md:hidden p-2 text-slate-600" onClick={() => setMobileMenu(!mobileMenu)}>
@@ -349,44 +361,48 @@ export default function LandingPage() {
         </div>
       </section>
 
+      {/* FAQ SECTION */}
+      <section id="faq" className="py-20 bg-slate-50 border-t border-slate-200">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center mb-12">
+            <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">Frequently Asked Questions</h2>
+            <p className="text-slate-600 mt-2">Straight answers about how AutoApply Job works.</p>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-6">
+            <div className="bg-white p-6 rounded-2xl border border-slate-200">
+              <h3 className="font-bold text-slate-900 mb-2">Is AutoApply Job free?</h3>
+              <p className="text-sm text-slate-600">Yes. AutoApply Job is 100% free to use as an open portfolio MVP with no paid tiers or hidden fees.</p>
+            </div>
+            <div className="bg-white p-6 rounded-2xl border border-slate-200">
+              <h3 className="font-bold text-slate-900 mb-2">How is the Match Score calculated?</h3>
+              <p className="text-sm text-slate-600">We compare your resume skills against job requirements first, then use Google Gemini for semantic scoring when needed.</p>
+            </div>
+            <div className="bg-white p-6 rounded-2xl border border-slate-200">
+              <h3 className="font-bold text-slate-900 mb-2">How is my resume data handled?</h3>
+              <p className="text-sm text-slate-600">Resumes are stored securely in Cloudinary and MongoDB. See our <Link to="/privacy" className="text-indigo-600 hover:underline">Privacy Policy</Link> for full details.</p>
+            </div>
+            <div className="bg-white p-6 rounded-2xl border border-slate-200">
+              <h3 className="font-bold text-slate-900 mb-2">Need help or data deletion?</h3>
+              <p className="text-sm text-slate-600">Email us anytime at <a href="mailto:support@autoapplyjob.app" className="text-indigo-600 hover:underline">support@autoapplyjob.app</a>.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* CTA SECTION */}
       <section className="py-24 bg-white">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <div className="bg-indigo-600 rounded-3xl p-10 sm:p-16 text-center text-white shadow-[0_20px_40px_rgba(79,70,229,0.2)]">
             <h2 className="text-3xl sm:text-4xl font-extrabold mb-4 tracking-tight">Ready to let AI do the heavy lifting?</h2>
-            <p className="text-indigo-100 text-lg mb-8 max-w-2xl mx-auto">Join thousands of job seekers landing interviews faster and with zero stress using our automated platform.</p>
-            <Link to="/register" className="inline-flex items-center justify-center h-14 px-8 rounded-xl bg-white text-indigo-600 font-bold text-lg shadow-sm hover:bg-slate-50 hover:scale-105 transition-all">
-              Get Started for Free
+            <p className="text-indigo-100 text-lg mb-8 max-w-2xl mx-auto">Join job seekers landing interviews faster with explainable match scores and automated tracking.</p>
+            <Link to={isLoggedIn ? "/dashboard" : "/register"} className="inline-flex items-center justify-center h-14 px-8 rounded-xl bg-white text-indigo-600 font-bold text-lg shadow-sm hover:bg-slate-50 hover:scale-105 transition-all">
+              {isLoggedIn ? "Go to Dashboard" : "Get Started for Free"}
             </Link>
           </div>
         </div>
       </section>
 
-      {/* FOOTER */}
-      <footer className="bg-slate-900 text-slate-400 py-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col md:flex-row justify-between items-center gap-6 mb-8 border-b border-slate-800 pb-8">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 bg-indigo-500 text-white flex items-center justify-center rounded-lg">
-                <Robot weight="fill" size={20} />
-              </div>
-              <span className="font-bold text-lg text-white">AutoApply</span>
-            </div>
-            <div className="flex gap-6">
-              <a href="#benefits" className="hover:text-white transition-colors">Benefits</a>
-              <a href="#how-it-works" className="hover:text-white transition-colors">How it works</a>
-              <Link to="/register" className="hover:text-white transition-colors">Register</Link>
-            </div>
-          </div>
-          <div className="flex justify-between items-center text-sm">
-            <p>© {new Date().getFullYear()} AutoApply. All rights reserved.</p>
-            <div className="flex gap-4">
-              <a href="#" className="hover:text-white transition-colors">Privacy</a>
-              <a href="#" className="hover:text-white transition-colors">Terms</a>
-            </div>
-          </div>
-        </div>
-      </footer>
+      <Footer />
 
       {/* LOGIN MODAL OVERLAY */}
       {showLogin && (

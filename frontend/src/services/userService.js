@@ -1,28 +1,15 @@
-const API = import.meta.env.VITE_API_URL;
+import { apiJson } from './apiClient';
 
-const authHeaders = () => ({
-  Authorization: `Bearer ${localStorage.getItem('authToken')}`,
-  'Content-Type': 'application/json',
-});
+export const getMyProfile = () => apiJson('/auth/me', {}, 'Failed to fetch profile.');
 
-export const getMyProfile = async () => {
-  const res = await fetch(`${API}/auth/me`, { headers: authHeaders() });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.message || 'Failed to fetch profile.');
-  }
-  return res.json();
-};
+export const updateMyProfile = (data) =>
+  apiJson('/auth/me', { method: 'PATCH', body: JSON.stringify(data) }, 'Failed to update profile.');
 
-export const updateMyProfile = async (data) => {
-  const res = await fetch(`${API}/auth/me`, {
-    method: 'PATCH',
-    headers: authHeaders(),
-    body: JSON.stringify(data),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.message || 'Failed to update profile.');
-  }
-  return res.json();
-};
+export const saveLinkedinCookie = (cookie) =>
+  apiJson('/auth/connections/linkedin', { method: 'POST', body: JSON.stringify({ cookie }) }, 'Failed to save LinkedIn session.');
+
+export const disconnectLinkedin = () =>
+  apiJson('/auth/connections/linkedin', { method: 'DELETE' }, 'Failed to disconnect LinkedIn.');
+
+export const logout = () =>
+  apiJson('/auth/logout', { method: 'POST' }, 'Failed to log out.');

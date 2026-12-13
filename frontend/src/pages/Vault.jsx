@@ -9,11 +9,12 @@ export default function Vault() {
   const [newDocFile, setNewDocFile] = useState(null);
   const [newDocName, setNewDocName] = useState("");
   const [newDocType, setNewDocType] = useState("transcript");
+  const [feedback, setFeedback] = useState(null);
 
   useEffect(() => {
     getDocuments()
       .then((docs) => setDocuments(docs))
-      .catch((err) => console.error("Failed to load documents", err))
+      .catch((err) => setFeedback({ type: "error", text: err.message || "Failed to load documents." }))
       .finally(() => setLoading(false));
   }, []);
 
@@ -22,13 +23,14 @@ export default function Vault() {
     if (!newDocFile || !newDocName) return;
     try {
       setUploadingDoc(true);
+      setFeedback(null);
       const doc = await uploadDocument(newDocFile, newDocName, newDocType);
       setDocuments([doc, ...documents]);
       setNewDocFile(null);
       setNewDocName("");
-      alert("Document uploaded successfully!");
+      setFeedback({ type: "success", text: "Document uploaded successfully!" });
     } catch (err) {
-      alert("Upload failed: " + err.message);
+      setFeedback({ type: "error", text: "Upload failed: " + err.message });
     } finally {
       setUploadingDoc(false);
     }
@@ -49,6 +51,11 @@ export default function Vault() {
         <p className="text-slate-500 mt-1.5 text-sm">
           Upload transcripts, cover letters, portfolios, and other documents. The AI will use these to answer specific questions on job applications.
         </p>
+        {feedback && (
+          <div className={`mt-4 p-3.5 rounded-xl border text-sm ${feedback.type === "error" ? "bg-red-50 border-red-200 text-red-700" : "bg-green-50 border-green-200 text-green-700"}`}>
+            {feedback.text}
+          </div>
+        )}
       </div>
 
       <div className="grid lg:grid-cols-3 gap-8">

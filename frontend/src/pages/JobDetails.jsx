@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useParams } from "react-router-dom";
 import { MapPin, Briefcase, CurrencyInr, CheckCircle, ArrowUpRight } from "@phosphor-icons/react";
 import { getJobById } from "../services/jobService";
-import { applyToJob } from "../services/applicationService";
+import { applyToJob, getMyApplications } from "../services/applicationService";
 
 const tabs = ["Overview", "Requirements", "Company"];
 
@@ -17,9 +17,21 @@ export default function JobDetails() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    getJobById(id)
-      .then(setJob)
-      .catch((err) => setError(err.message))
+    Promise.allSettled([getJobById(id), getMyApplications()])
+      .then(([jobRes, appsRes]) => {
+        if (jobRes.status === "fulfilled") {
+          setJob(jobRes.value);
+        } else {
+          setError(jobRes.reason?.message || "Failed to load job details.");
+        }
+        if (appsRes.status === "fulfilled" && Array.isArray(appsRes.value)) {
+          const already = appsRes.value.some((a) => String(a.job?._id || a.job) === String(id));
+          if (already) {
+            setApplyStatus("already");
+            setApplyMsg("You've already applied to this job.");
+          }
+        }
+      })
       .finally(() => setLoading(false));
   }, [id]);
 

@@ -17,6 +17,7 @@ export default function Register() {
     try {
       const res = await fetch(`${import.meta.env.VITE_API_URL}/auth/register`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name, email, password }),
       });
@@ -30,12 +31,13 @@ export default function Register() {
       // Auto-login after register
       const loginRes = await fetch(`${import.meta.env.VITE_API_URL}/auth/login`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
       const loginData = await loginRes.json();
       if (loginRes.ok) {
-        localStorage.setItem("authToken", loginData.token);
+        localStorage.setItem("isLoggedIn", "true");
         localStorage.setItem("userEmail", loginData.user.email);
         localStorage.setItem("userName", loginData.user.name);
         navigate("/dashboard");
@@ -53,7 +55,7 @@ export default function Register() {
         <div className="text-center mb-8">
           <Link to="/" className="inline-flex items-center gap-2 mb-6">
             <div className="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center text-white font-bold text-lg shadow-sm">✓</div>
-            <span className="text-xl font-bold tracking-tight text-slate-900">AutoApply</span>
+            <span className="text-xl font-bold tracking-tight text-slate-900">AutoApply Job</span>
           </Link>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
             Create an account

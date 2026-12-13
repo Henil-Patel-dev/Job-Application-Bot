@@ -15,9 +15,13 @@ const applicationSchema = new mongoose.Schema({
   },
   matchScore: { type: Number, default: null },
   scoreRationale: { type: String, default: '' },
+  coverLetter: { type: String, default: '' },
   appliedAt:  { type: Date, default: Date.now },
   outcomeNote: { type: String, default: '' },
   outcomeAt:   { type: Date }
 });
+
+applicationSchema.index({ user: 1, appliedAt: -1 });
+applicationSchema.index({ user: 1, job: 1 }, { unique: true });
 
 module.exports = mongoose.model('Application', applicationSchema);

@@ -83,7 +83,6 @@ TECHNICAL_DESIGN.md
 GLOSSARY.md
 PRESENTATION_PREP.md
 # Agent / AI tool configs (not for end users)
-.docs/
 .agents/
 .gemini/
 .claude/
@@ -97,6 +96,7 @@ PRESENTATION_PREP.md
 .kiro/
 .roo/
 # Catch-all for any other AI tool dotdirs
+.docs/
 .adal/
 .autohand/
 .bob/
@@ -162,6 +162,7 @@ vitest.config.*
 docs/
 GLOSSARY.md
 PRESENTATION_PREP.md
+graphify-out
 
 # Stale scaffold assets (unused Vite/CRA defaults)
 frontend/src/assets/react.svg

@@ -17,6 +17,7 @@ export default function ApplicationDetails() {
   
   const [prepQuestions, setPrepQuestions] = useState([]);
   const [generatingPrep, setGeneratingPrep] = useState(false);
+  const [banner, setBanner] = useState(null);
 
   useEffect(() => {
     getApplicationById(id)
@@ -30,16 +31,19 @@ export default function ApplicationDetails() {
   }, [id]);
 
   const handleSaveOutcome = async () => {
-    if (!["offer", "rejected", "no response"].includes(newStatus)) {
-      return alert("Status must be offer, rejected, or no response to record outcome.");
+    if (!["in review", "interviewing", "offer", "rejected", "no response"].includes(newStatus)) {
+      setBanner({ type: "error", text: "Choose a valid status to update." });
+      return;
     }
-    
+
     try {
       setSavingOutcome(true);
+      setBanner(null);
       const updated = await recordApplicationOutcome(id, newStatus, outcomeNote);
       setApp(updated);
+      setBanner({ type: "success", text: "Application status saved." });
     } catch (err) {
-      alert("Failed to save outcome: " + err.message);
+      setBanner({ type: "error", text: "Failed to save: " + err.message });
     } finally {
       setSavingOutcome(false);
     }
@@ -48,10 +52,11 @@ export default function ApplicationDetails() {
   const handleGeneratePrep = async () => {
     try {
       setGeneratingPrep(true);
+      setBanner(null);
       const res = await generateInterviewPrep(id);
       setPrepQuestions(res.questions);
     } catch (err) {
-      alert("Failed to generate prep: " + err.message);
+      setBanner({ type: "error", text: "Failed to generate prep: " + err.message });
     } finally {
       setGeneratingPrep(false);
     }
@@ -79,10 +84,15 @@ export default function ApplicationDetails() {
   };
 
   const isFinalOutcome = ["offer", "rejected", "no response"].includes(newStatus);
-  const showOutcomeForm = ["offer", "rejected", "no response"].includes(app.status) || isFinalOutcome;
+  const showOutcomeForm = ["offer", "rejected", "no response"].includes(app.status) || isFinalOutcome || newStatus !== app.status;
 
   return (
     <div className="max-w-4xl mx-auto pb-10 space-y-6">
+      {banner && (
+        <div className={`p-3.5 rounded-xl border text-sm ${banner.type === "error" ? "bg-red-50 border-red-200 text-red-700" : "bg-green-50 border-green-200 text-green-700"}`}>
+          {banner.text}
+        </div>
+      )}
       <div className="bg-white border border-slate-200 rounded-2xl p-6 md:p-8 shadow-[0_1px_3px_rgba(15,23,42,0.06)]">
         <div className="flex flex-col md:flex-row justify-between gap-6">
           <div className="flex gap-4 min-w-0">
@@ -157,7 +167,7 @@ export default function ApplicationDetails() {
             <div className="bg-white border border-slate-200 rounded-2xl p-6 md:p-8 shadow-[0_1px_3px_rgba(15,23,42,0.06)]">
               <h3 className="font-bold text-slate-900 mb-4 flex items-center gap-2">
                 <FloppyDisk size={20} className="text-indigo-600"/>
-                Record Final Outcome
+                {isFinalOutcome ? "Record Final Outcome" : "Update Application Status"}
               </h3>
               <textarea
                 value={outcomeNote}

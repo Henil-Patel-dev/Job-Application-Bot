@@ -1,12 +1,14 @@
+const mongoose = require('mongoose');
 const Job = require('../models/Job');
 const Resume = require('../models/Resume');
 const { computeMatchScore } = require('../utils/score');
 
+const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 exports.getJobs = async (req, res) => {
   try {
-    const query = (req.query.q || '').trim().toLowerCase();
-    const location = (req.query.location || '').trim();
+    const query = escapeRegex((req.query.q || '').trim().toLowerCase());
+    const location = escapeRegex((req.query.location || '').trim());
     
     // Build a MongoDB query filter
     const filter = {};
@@ -22,14 +24,13 @@ exports.getJobs = async (req, res) => {
     }
     
     // Query directly from the unified Job collection (populated by cron)
-    let allJobs = await Job.find(filter).sort({ postedAt: -1 }).lean();
+    const allJobs = await Job.find(filter).sort({ postedAt: -1 }).limit(200).lean();
     
-    // (Optional) still deduplicate just in case
-    let liveJobs = [];
+    // Deduplicate by title-company-location in case legacy rows lack jobHash
     const uniqueJobsMap = new Map();
     
     for (const job of allJobs) {
-      const key = `${job.title}-${job.company}`.toLowerCase();
+      const key = `${job.title}-${job.company}-${job.location || ''}`.toLowerCase();
       if (!uniqueJobsMap.has(key)) {
         uniqueJobsMap.set(key, job);
       }
@@ -56,6 +57,9 @@ exports.getJobs = async (req, res) => {
 
 exports.getJobById = async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid job ID' });
+    }
     const job = await Job.findById(req.params.id);
     if (!job) return res.status(404).json({ message: 'Job not found' });
 
@@ -65,9 +69,8 @@ exports.getJobById = async (req, res) => {
     let scoreRationale = '';
     
     if (resume) {
-      const { computeFinalScore } = require('../utils/score');
-      const { evaluateSemanticMatch } = require('../adapters/geminiScorer');
-      const finalResult = await computeFinalScore(resume, job, evaluateSemanticMatch);
+      const { scoreApplication } = require('../utils/score');
+      const finalResult = await scoreApplication(resume, job);
       matchScore = finalResult.score;
       if (finalResult.rationale) {
         scoreRationale = finalResult.rationale;
@@ -85,7 +88,18 @@ exports.getJobById = async (req, res) => {
 
 exports.createJob = async (req, res) => {
   try {
-    const job = new Job(req.body);
+    const { title, company, location, type, description, skills, salary, sourceUrl } = req.body || {};
+    const job = new Job({
+      title,
+      company,
+      location,
+      type,
+      description,
+      skills: Array.isArray(skills) ? skills : [],
+      salary,
+      sourceUrl,
+      createdBy: req.user.id,
+    });
     await job.save();
     res.status(201).json(job);
   } catch (err) {

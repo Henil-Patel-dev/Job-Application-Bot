@@ -9,6 +9,7 @@ import {
 } from "@phosphor-icons/react";
 import { getJobs } from "../services/jobService";
 import { getMyApplications } from "../services/applicationService";
+import { getMyResume } from "../services/resumeService";
 
 /* ── Skeleton primitive ─────────────────────────────────────────────────── */
 function Skeleton({ className = "" }) {
@@ -53,15 +54,20 @@ function StatCard({ title, value, change, icon: Icon, accentClasses, loading }) 
 }
 
 /* ── MatchRing ───────────────────────────────────────────────────────────── */
-function MatchRing({ score, loading }) {
+function MatchRing({ score, loading, hasResume }) {
   const r = 46;
   const circumference = 2 * Math.PI * r;
   const offset = circumference - (score / 100) * circumference;
 
   const ringColor =
     score >= 70 ? "#4f46e5" : score >= 40 ? "#818cf8" : "#94a3b8";
-  const label =
-    score >= 70 ? "Strong match" : score >= 40 ? "Developing" : "Upload your resume";
+  const label = !hasResume
+    ? "Upload your resume"
+    : score >= 70
+      ? "Strong match"
+      : score >= 40
+        ? "Developing"
+        : "Low skill overlap";
 
   return (
     <div className="flex flex-col items-center gap-2">
@@ -109,10 +115,12 @@ function MatchRing({ score, loading }) {
 
 /* ── PipelineBar ─────────────────────────────────────────────────────────── */
 const PIPELINE = [
-  { label: "Applied",   statusKey: "applied",    dot: "bg-sky-400" },
-  { label: "In Review", statusKey: "in review",  dot: "bg-amber-400" },
-  { label: "Offers",    statusKey: "offer",       dot: "bg-green-500" },
-  { label: "Rejected",  statusKey: "rejected",    dot: "bg-red-400" },
+  { label: "Applied",      statusKey: "applied",     dot: "bg-sky-400" },
+  { label: "In Review",    statusKey: "in review",   dot: "bg-amber-400" },
+  { label: "Interviewing", statusKey: "interviewing", dot: "bg-indigo-500" },
+  { label: "Offers",       statusKey: "offer",       dot: "bg-green-500" },
+  { label: "Rejected",     statusKey: "rejected",    dot: "bg-red-400" },
+  { label: "No Response",  statusKey: "no response", dot: "bg-slate-400" },
 ];
 
 function PipelineItem({ label, count, dot, loading }) {
@@ -139,6 +147,13 @@ function PipelineItem({ label, count, dot, loading }) {
 /* ── JobRow ──────────────────────────────────────────────────────────────── */
 function JobRow({ job }) {
   const initials = job.company?.charAt(0)?.toUpperCase() || "?";
+  const score = job.matchScore ?? 0;
+  const badgeClass =
+    score >= 75
+      ? "bg-green-50 text-green-700 border-green-200"
+      : score >= 50
+        ? "bg-amber-50 text-amber-700 border-amber-200"
+        : "bg-slate-100 text-slate-600 border-slate-200";
   return (
     <Link
       to={`/jobs/${job._id}`}
@@ -161,7 +176,7 @@ function JobRow({ job }) {
           <p className="text-xs text-slate-400 truncate">{job.company}</p>
         </div>
       </div>
-      <span className="shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full bg-green-50 text-green-700 border border-green-200">
+      <span className={`shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full border ${badgeClass}`}>
         {job.matchScore ?? "--"}%
       </span>
     </Link>
@@ -185,16 +200,22 @@ function JobRowSkeleton() {
 export default function Dashboard() {
   const [jobs, setJobs] = useState([]);
   const [applications, setApplications] = useState([]);
+  const [hasResume, setHasResume] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(true);
 
   const userName = localStorage.getItem("userName") || "there";
   const firstName = userName.split(" ")[0];
 
   useEffect(() => {
-    Promise.allSettled([getJobs(), getMyApplications()])
-      .then(([jobsResult, appsResult]) => {
+    Promise.allSettled([getJobs(), getMyApplications(), getMyResume()])
+      .then(([jobsResult, appsResult, resumeResult]) => {
         if (jobsResult.status === "fulfilled") setJobs(jobsResult.value);
         if (appsResult.status === "fulfilled") setApplications(appsResult.value);
+        if (resumeResult.status === "fulfilled" && resumeResult.value) setHasResume(true);
+        if (jobsResult.status === "rejected" && appsResult.status === "rejected") {
+          setLoadError("Unable to load dashboard data. Please refresh.");
+        }
       })
       .finally(() => setLoading(false));
   }, []);
@@ -265,6 +286,11 @@ export default function Dashboard() {
       </section>
 
       {/* ── Stat row ── */}
+      {loadError && (
+        <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">
+          {loadError}
+        </div>
+      )}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {stats.map((s) => (
           <StatCard key={s.title} {...s} loading={loading} />
@@ -317,7 +343,7 @@ export default function Dashboard() {
         >
           <h2 className="font-semibold text-base text-slate-800">Your match score</h2>
           <div className="flex flex-col items-center justify-center flex-1">
-            <MatchRing score={avgScore} loading={loading} />
+            <MatchRing score={avgScore} loading={loading} hasResume={hasResume} />
           </div>
           <p className="text-xs text-slate-400 text-center leading-relaxed">
             Average across your top matched jobs. Upload a resume to improve it.

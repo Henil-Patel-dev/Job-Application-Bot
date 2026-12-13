@@ -8,23 +8,30 @@ function getClient() {
   return new GoogleGenAI({});
 }
 
+const MODELS = ['gemini-3-flash-preview', 'gemini-2.5-flash'];
+
 /**
  * Sends a prompt to Gemini and returns the raw text response.
- * Strips markdown code fences if present.
+ * Falls back across MODELS on transient/availability errors and strips markdown fences.
  * @param {string} prompt
  * @returns {Promise<string>}
  */
 async function ask(prompt) {
   const ai = getClient();
-  const result = await ai.models.generateContent({
-    model: 'gemini-3.8-flash',
-    contents: prompt,
-  });
-  let text = (result.text || '').trim();
-  if (text.startsWith('```json')) text = text.slice(7);
-  if (text.startsWith('```')) text = text.slice(3);
-  if (text.endsWith('```')) text = text.slice(0, -3);
-  return text.trim();
+  let lastErr;
+  for (const model of MODELS) {
+    try {
+      const result = await ai.models.generateContent({ model, contents: prompt });
+      let text = (result.text || '').trim();
+      if (text.startsWith('```json')) text = text.slice(7);
+      if (text.startsWith('```')) text = text.slice(3);
+      if (text.endsWith('```')) text = text.slice(0, -3);
+      return text.trim();
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr;
 }
 
 module.exports = { ask };

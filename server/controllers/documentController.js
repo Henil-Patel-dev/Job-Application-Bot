@@ -6,7 +6,7 @@ const uploadToCloudinary = (buffer, publicId) => {
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
       {
-        folder: 'fresherradar_documents',
+        folder: 'autoapplyjob_documents',
         public_id: publicId,
         resource_type: 'raw',
         format: 'pdf', // we currently only allow pdf in middleware

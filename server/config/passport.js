@@ -19,9 +19,11 @@ if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
     },
     async (accessToken, refreshToken, profile, done) => {
       try {
-        let email = profile.emails && profile.emails[0] ? profile.emails[0].value : null;
-        if (!email) {
-          return done(null, false, { message: 'Google account has no email.' });
+        const primaryEmail = profile.emails && profile.emails[0];
+        const email = primaryEmail ? primaryEmail.value : null;
+        const isVerified = Boolean(profile._json?.email_verified ?? primaryEmail?.verified);
+        if (!email || !isVerified) {
+          return done(null, false, { message: 'Verified Google email is required.' });
         }
         let user = await User.findOne({ email });
         if (user) {
@@ -57,11 +59,12 @@ if (process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET) {
     },
     async (accessToken, refreshToken, profile, done) => {
       try {
-        let email = null;
-        if (profile.emails && profile.emails.length > 0) {
-          email = profile.emails[0].value;
-        } else {
-          return done(null, false, { message: 'GitHub account must have an email address' });
+        const verifiedEmail = Array.isArray(profile.emails)
+          ? (profile.emails.find(e => e.primary && e.verified) || profile.emails.find(e => e.verified))
+          : null;
+        const email = verifiedEmail ? verifiedEmail.value : null;
+        if (!email) {
+          return done(null, false, { message: 'GitHub account must have a verified email address.' });
         }
         
         let user = await User.findOne({ email });

@@ -137,7 +137,8 @@ exports.fetch = async function fetch(keyword, location) {
       '(KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36'
     );
 
-    for (const stub of stubs) {
+    const maxCycle = parseInt(process.env.MAX_JOBS_PER_CYCLE || '25', 10);
+    for (const stub of stubs.slice(0, maxCycle)) {
       const description = await fetchDescription(detailPage, stub.sourceUrl);
       const resolvedDescription = description || 'No description available.';
       const resolvedLocation = stub.location || location;
@@ -166,7 +167,7 @@ exports.fetch = async function fetch(keyword, location) {
     console.error('[LinkedIn Adapter] Fatal error:', err.message);
     // Return whatever we collected before the failure — partial > empty
   } finally {
-    if (browser) await browser.close();
+    if (browser) await browser.close().catch(() => {});
   }
 
   return results;

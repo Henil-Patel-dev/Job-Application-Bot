@@ -55,7 +55,7 @@ function EmptyState({ isFiltered }) {
 
 /* ── Add Job Modal ───────────────────────────────────────────────────────── */
 function AddJobModal({ isOpen, onClose, onJobAdded }) {
-  const [formData, setFormData] = useState({ title: '', company: '', location: '', description: '', url: '' });
+  const [formData, setFormData] = useState({ title: '', company: '', location: '', type: 'Full-time', description: '', sourceUrl: '' });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -69,10 +69,10 @@ function AddJobModal({ isOpen, onClose, onJobAdded }) {
       const newJob = await createJob({
         ...formData,
         description: formData.description || "Added manually",
-        url: formData.url || "https://example.com"
+        sourceUrl: formData.sourceUrl || ""
       });
-      onJobAdded(newJob);
-      setFormData({ title: '', company: '', location: '', description: '', url: '' });
+      onJobAdded({ ...newJob, matchScore: newJob.matchScore ?? 0 });
+      setFormData({ title: '', company: '', location: '', type: 'Full-time', description: '', sourceUrl: '' });
       onClose();
     } catch (err) {
       setError(err.message);
@@ -106,9 +106,20 @@ function AddJobModal({ isOpen, onClose, onJobAdded }) {
               <input required value={formData.location} onChange={e => setFormData({...formData, location: e.target.value})} className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 outline-none transition-all" placeholder="e.g. Remote, NY" />
             </div>
           </div>
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium text-slate-700">Application URL</label>
-            <input type="url" value={formData.url} onChange={e => setFormData({...formData, url: e.target.value})} className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 outline-none transition-all" placeholder="https://..." />
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium text-slate-700">Job Type <span className="text-red-500">*</span></label>
+              <select value={formData.type} onChange={e => setFormData({...formData, type: e.target.value})} className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 outline-none transition-all">
+                <option value="Full-time">Full-time</option>
+                <option value="Internship">Internship</option>
+                <option value="Part-time">Part-time</option>
+                <option value="Contract">Contract</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium text-slate-700">Application URL</label>
+              <input type="url" value={formData.sourceUrl} onChange={e => setFormData({...formData, sourceUrl: e.target.value})} className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 outline-none transition-all" placeholder="https://..." />
+            </div>
           </div>
           <div className="space-y-1.5">
             <label className="text-sm font-medium text-slate-700">Description</label>
@@ -149,19 +160,18 @@ export default function Jobs() {
       .finally(() => setLoading(false));
   }, []);
 
-  const handleSearch = () => {
-    const q = search.toLowerCase();
-    const l = location.toLowerCase();
-    setFiltered(
-      jobs.filter(
-        (job) =>
-          (!q ||
-            job.title?.toLowerCase().includes(q) ||
-            job.company?.toLowerCase().includes(q) ||
-            job.skills?.some((s) => s.toLowerCase().includes(q))) &&
-          (!l || job.location?.toLowerCase().includes(l))
-      )
-    );
+  const handleSearch = async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const data = await getJobs({ q: search.trim(), location: location.trim() });
+      setJobs(data);
+      setFiltered(data);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const isFiltered = search.trim() !== "" || location.trim() !== "";

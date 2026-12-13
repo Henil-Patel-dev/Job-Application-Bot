@@ -17,4 +17,6 @@ const jobSchema = new mongoose.Schema({
   createdBy:   { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
 });
 
+jobSchema.index({ postedAt: -1 });
+
 module.exports = mongoose.model('Job', jobSchema);

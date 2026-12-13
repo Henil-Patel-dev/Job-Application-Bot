@@ -1,6 +1,6 @@
-const atsRegistry = require('./ats/index');
 require('../models/Job');
-const User = require('../models/User');
+require('../models/User');
+const Application = require('../models/Application');
 const Resume = require('../models/Resume');
 const { runPlaywrightApply } = require('./playwrightRunner');
 
@@ -9,7 +9,7 @@ const WORKER_SECRET = process.env.WORKER_SECRET || '';
 
 async function notifyAPI(userId, taskId, status, log) {
   try {
-    await fetch(`${API_BASE}/auto-apply/notify`, {
+    const res = await fetch(`${API_BASE}/auto-apply/notify`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -17,6 +17,9 @@ async function notifyAPI(userId, taskId, status, log) {
       },
       body: JSON.stringify({ userId: String(userId), taskId: String(taskId), status, log }),
     });
+    if (!res.ok) {
+      console.warn(`[Worker] SSE notify returned ${res.status}`);
+    }
   } catch (err) {
     // Non-fatal: SSE notification failure should not abort the task
     console.warn('[Worker] SSE notify failed:', err.message);
@@ -30,75 +33,130 @@ async function processOne(task) {
   }
 
   const userId = task.user._id || task.user;
-  console.log(`[Worker] Processing task ${task._id} for Job ${task.job._id}`);
-
-  // Transition: Queued → Applying
-  task.status = 'Applying';
-  task.logs.push({ message: 'Task picked up by worker.' });
-  await task.save();
-  await notifyAPI(userId, task._id, 'Applying', 'Task picked up by worker.');
-
-  // --- Database Checkpoint: check for cancellation before starting browser ---
   const AutoApplyTask = require('../models/AutoApplyTask');
-  const freshTask = await AutoApplyTask.findById(task._id);
-  if (!freshTask || freshTask.isCancelled) {
-    console.log(`[Worker] Task ${task._id} was cancelled. Aborting.`);
-    task.status = 'Failed';
-    task.logs.push({ message: 'Cancelled by user before Playwright launch.' });
-    await task.save();
+
+  // Atomically claim task so overlapping cron ticks cannot double-process
+  const claimed = await AutoApplyTask.findOneAndUpdate(
+    { _id: task._id, status: 'Queued', isCancelled: false },
+    { $set: { status: 'Applying' }, $push: { logs: { message: 'Task picked up by worker.' } } },
+    { new: true }
+  );
+  if (!claimed) {
     return;
   }
 
-  // Playwright execution with real network interception
-  const jobUrl = task.job.sourceUrl || '';
-  console.log(`[Worker] Launching Playwright for: ${jobUrl || 'no URL, using stub'}`);
+  console.log(`[Worker] Processing task ${task._id} for Job ${task.job._id}`);
+  await notifyAPI(userId, task._id, 'Applying', 'Task picked up by worker.');
 
-  // Build user profile for form filling
-  const resume = await Resume.findOne({ user: userId });
-  const userProfile = {
-    name:     task.user.name  || '',
-    email:    task.user.email || '',
-    phone:    task.user.phone || '',
-    skills:   resume?.skills  || [],
-    summary:  resume?.summary || '',
-    // resume text used for LLM context, not for file upload
-    extractedText: resume?.extractedText || '',
-  };
-  // Resume file path — stored by the resume upload route under /uploads/resumes/
-  const resumeLocalPath = resume?.fileUrl
-    ? require('path').join(__dirname, '../../server', resume.fileUrl.replace(/^\//, ''))
-    : null;
+  const path = require('path');
+  const os = require('os');
+  const fs = require('fs/promises');
+  let tempResumePath = null;
 
-  let result = { success: false, screenshotPath: null, message: 'No URL provided for job.' };
-  if (jobUrl) {
-    result = await runPlaywrightApply(
-      jobUrl,
-      userProfile,
-      resumeLocalPath,
-      task.encryptedCookies || null,
-      // onCaptchaDetected: update status and store partial cookies
-      async (encCookies) => {
-        task.status = 'User Action Required';
-        if (encCookies) task.encryptedCookies = encCookies;
-        task.logs.push({ message: 'Captcha/login wall detected. Waiting for user.' });
-        await task.save();
-        await notifyAPI(userId, task._id, 'User Action Required', 'Captcha/login wall detected.');
+  try {
+    const freshTask = await AutoApplyTask.findById(task._id).select('isCancelled').lean();
+    if (!freshTask || freshTask.isCancelled) {
+      await AutoApplyTask.findByIdAndUpdate(task._id, {
+        $set: { status: 'Failed' },
+        $push: { logs: { message: 'Cancelled by user before Playwright launch.' } }
+      });
+      return;
+    }
+
+    const jobUrl = task.job.sourceUrl || '';
+    console.log(`[Worker] Launching Playwright for: ${jobUrl || 'no URL, using stub'}`);
+
+    const resume = await Resume.findOne({ user: userId }).lean();
+    const userProfile = {
+      name:     task.user.name  || '',
+      email:    task.user.email || '',
+      phone:    task.user.phone || '',
+      skills:   resume?.skills  || [],
+      summary:  resume?.summary || '',
+      extractedText: resume?.extractedText || '',
+    };
+
+    let resumeLocalPath = null;
+    if (resume?.fileUrl) {
+      if (/^https?:\/\//i.test(resume.fileUrl)) {
+        try {
+          const resp = await fetch(resume.fileUrl);
+          if (resp.ok) {
+            tempResumePath = path.join(os.tmpdir(), `resume_${task._id}.pdf`);
+            await fs.writeFile(tempResumePath, Buffer.from(await resp.arrayBuffer()));
+            resumeLocalPath = tempResumePath;
+          }
+        } catch (err) {
+          console.warn('[Worker] Failed to download remote resume:', err.message);
+        }
+      } else {
+        resumeLocalPath = path.join(__dirname, '../../server', resume.fileUrl.replace(/^\//, ''));
       }
-    );
+    }
+
+    let result = { success: false, screenshotPath: null, message: 'No URL provided for job.' };
+    if (jobUrl) {
+      const initialCookies = claimed.encryptedCookies || task.user?.connections?.linkedin?.encryptedCookies || null;
+      result = await runPlaywrightApply(
+        jobUrl,
+        userProfile,
+        resumeLocalPath,
+        initialCookies,
+        async (encCookies) => {
+          const update = {
+            $set: { status: 'User Action Required', ...(encCookies ? { encryptedCookies: encCookies } : {}) },
+            $push: { logs: { message: 'Captcha/login wall detected. Waiting for user.' } }
+          };
+          await AutoApplyTask.findByIdAndUpdate(task._id, update);
+          await notifyAPI(userId, task._id, 'User Action Required', 'Captcha/login wall detected.');
+        }
+      );
+    }
+
+    if (result.requiresUserAction) return;
+
+    const latest = await AutoApplyTask.findById(task._id).select('isCancelled').lean();
+    const cancelledMidRun = Boolean(latest?.isCancelled);
+    const finalStatus = cancelledMidRun ? 'Failed' : (result.success ? 'Submitted' : 'Failed');
+    const finalMsg = cancelledMidRun ? 'Cancelled by user during execution.' : result.message;
+
+    await AutoApplyTask.findByIdAndUpdate(task._id, {
+      $set: {
+        status: finalStatus,
+        ...(result.encryptedCookies ? { encryptedCookies: result.encryptedCookies } : {}),
+        ...(result.screenshotPath ? { screenshotUrl: result.screenshotPath } : {}),
+      },
+      $push: { logs: { message: finalMsg } }
+    });
+
+    if (finalStatus === 'Submitted') {
+      await Application.findOneAndUpdate(
+        { user: userId, job: task.job._id },
+        {
+          $setOnInsert: {
+            user: userId,
+            job: task.job._id,
+            status: 'applied',
+            source: 'autoapply',
+            appliedAt: new Date(),
+          }
+        },
+        { upsert: true }
+      );
+    }
+
+    await notifyAPI(userId, task._id, finalStatus, finalMsg);
+    console.log(`[Worker] Task ${task._id} finished: ${finalStatus}.`);
+  } catch (err) {
+    console.error(`[Worker] Task ${task._id} error:`, err.message);
+    await AutoApplyTask.findByIdAndUpdate(task._id, {
+      $set: { status: 'Failed' },
+      $push: { logs: { message: `Worker error: ${err.message}` } }
+    }).catch(() => {});
+    await notifyAPI(userId, task._id, 'Failed', `Worker error: ${err.message}`);
+  } finally {
+    if (tempResumePath) await fs.unlink(tempResumePath).catch(() => {});
   }
-
-  // If runner returned User Action Required, we already saved that state above
-  if (result.requiresUserAction) return;
-
-  if (result.encryptedCookies) task.encryptedCookies = result.encryptedCookies;
-
-  const finalStatus = result.success ? 'Submitted' : 'Failed';
-  task.status = finalStatus;
-  if (result.screenshotPath) task.screenshotUrl = result.screenshotPath;
-  task.logs.push({ message: result.message });
-  await task.save();
-  await notifyAPI(userId, task._id, finalStatus, result.message);
-  console.log(`[Worker] Task ${task._id} finished: ${finalStatus}.`);
 }
 
 async function processPendingApplications() {
@@ -139,7 +197,7 @@ async function processPendingApplications() {
     }
 
     console.log(`[Worker] Processing ${interleaved.length} tasks concurrently (max=${MAX_CONCURRENT}).`);
-    await Promise.all(interleaved.map(task => processOne(task)));
+    await Promise.allSettled(interleaved.map(task => processOne(task)));
   } catch (err) {
     console.error('[Worker] Error processing tasks:', err.message);
   }

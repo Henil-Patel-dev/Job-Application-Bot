@@ -6,6 +6,25 @@ const { addClient, removeClient, notifyUser } = require('../utils/sseManager');
 router.post('/queue', auth, getQueue);
 router.post('/task', auth, enqueueTask);
 router.get('/tasks', auth, getTasks);
+router.get('/task/:id/screenshot', auth, async (req, res) => {
+  try {
+    const path = require('path');
+    const fs = require('fs');
+    const AutoApplyTask = require('../models/AutoApplyTask');
+    const task = await AutoApplyTask.findOne({ _id: req.params.id, user: req.user.id }).select('screenshotUrl').lean();
+    if (!task || !task.screenshotUrl) {
+      return res.status(404).json({ message: 'Screenshot not found' });
+    }
+    const filename = path.basename(task.screenshotUrl);
+    const filePath = path.join(__dirname, '../../worker-service/screenshots', filename);
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ message: 'Screenshot file not found' });
+    }
+    res.sendFile(filePath);
+  } catch {
+    res.status(500).json({ message: 'Server error' });
+  }
+});
 router.patch('/task/:id/cancel', auth, async (req, res) => {
   try {
     const AutoApplyTask = require('../models/AutoApplyTask');
@@ -55,13 +74,21 @@ router.get('/stream', auth, (req, res) => {
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
   res.flushHeaders();
 
   const userId = String(req.user.id);
   addClient(userId, res);
   res.write(`data: ${JSON.stringify({ type: 'connected' })}\n\n`);
 
-  req.on('close', () => removeClient(userId, res));
+  const heartbeat = setInterval(() => {
+    try { res.write(': ping\n\n'); } catch (_) { /* closed */ }
+  }, 20000);
+
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    removeClient(userId, res);
+  });
 });
 
 module.exports = router;

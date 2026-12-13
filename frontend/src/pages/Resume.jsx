@@ -43,7 +43,8 @@ export default function Resume() {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    if (file.type !== "application/pdf" || file.size > 5 * 1024 * 1024) {
+    const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+    if (!isPdf || file.size > 5 * 1024 * 1024) {
       setError("Choose a PDF file smaller than 5MB.");
       return;
     }
@@ -332,7 +333,7 @@ export default function Resume() {
             <div className="mt-8 bg-indigo-50 rounded-xl p-4 border border-indigo-100">
               <h4 className="text-xs font-bold uppercase tracking-wider text-indigo-800 mb-2">How this works</h4>
               <p className="text-xs text-indigo-700/80 leading-relaxed">
-                Your resume is converted into a semantic embedding. This allows the AI agent to understand your experience contextually, rather than just matching exact keywords against job descriptions.
+                Your PDF text and extracted skills are matched against job requirements, with Google Gemini providing semantic scoring and profile auto-fill when needed.
               </p>
             </div>
           </div>

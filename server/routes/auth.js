@@ -6,8 +6,11 @@ const passport = require('passport');
 
 router.post('/register', authController.register);
 router.post('/login',    authController.login);
+router.post('/logout',   authController.logout);
 router.get('/me',        auth, authController.getMe);
 router.patch('/me',      auth, authController.updateMe);
+router.post('/connections/linkedin',   auth, authController.saveLinkedinConnection);
+router.delete('/connections/linkedin', auth, authController.disconnectLinkedin);
 
 const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, "");
 
