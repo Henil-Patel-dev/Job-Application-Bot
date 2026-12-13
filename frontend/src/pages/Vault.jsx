@@ -147,7 +147,7 @@ export default function Vault() {
                         <FileText size={24} weight="duotone" />
                       </div>
                       <a
-                        href={doc.fileUrl}
+                        href={`${import.meta.env.VITE_API_URL}/documents/${doc._id}/file`}
                         target="_blank"
                         rel="noreferrer"
                         className="px-4 py-2 text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors"

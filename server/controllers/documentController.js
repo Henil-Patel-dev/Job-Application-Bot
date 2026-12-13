@@ -1,5 +1,7 @@
+const mongoose = require('mongoose');
 const Document = require('../models/Document');
 const cloudinary = require('cloudinary').v2;
+const { streamPdfResponse } = require('../utils/cloudinaryPdf');
 
 // Upload buffer to Cloudinary and return the secure URL
 const uploadToCloudinary = (buffer, publicId) => {
@@ -57,5 +59,21 @@ exports.getDocuments = async (req, res) => {
   } catch (err) {
     console.error('Get documents error:', err.message);
     res.status(500).json({ message: 'Server error fetching documents' });
+  }
+};
+
+exports.getDocumentFile = async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid document ID' });
+    }
+    const doc = await Document.findOne({ _id: req.params.id, user: req.user.id }).lean();
+    if (!doc || !doc.fileUrl) {
+      return res.status(404).json({ message: 'Document not found' });
+    }
+    return await streamPdfResponse(res, doc.fileUrl, doc.name);
+  } catch (err) {
+    console.error('Get document file error:', err.message);
+    res.status(500).json({ message: 'Server error retrieving document' });
   }
 };

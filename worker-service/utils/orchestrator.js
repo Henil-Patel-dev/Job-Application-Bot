@@ -80,7 +80,10 @@ async function processOne(task) {
     if (resume?.fileUrl) {
       if (/^https?:\/\//i.test(resume.fileUrl)) {
         try {
-          const resp = await fetch(resume.fileUrl);
+          const isCloudinary = resume.fileUrl.includes('res.cloudinary.com');
+          const resp = isCloudinary
+            ? await fetch(`${API_BASE}/resume/internal/${userId}/file`, { headers: { 'x-worker-secret': WORKER_SECRET } })
+            : await fetch(resume.fileUrl);
           if (resp.ok) {
             tempResumePath = path.join(os.tmpdir(), `resume_${task._id}.pdf`);
             await fs.writeFile(tempResumePath, Buffer.from(await resp.arrayBuffer()));

@@ -1,7 +1,9 @@
+const mongoose = require('mongoose');
 const Resume = require('../models/Resume');
 const pdf = require('pdf-parse');
 const cloudinary = require('cloudinary').v2;
 const { SKILLS_LIST } = require('../utils/skillsList');
+const { streamPdfResponse } = require('../utils/cloudinaryPdf');
 
 // Upload buffer to Cloudinary and return the secure URL
 const uploadToCloudinary = (buffer, publicId) => {
@@ -104,5 +106,38 @@ exports.getMyResume = async (req, res) => {
     res.json(resume || {});
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
+  }
+};
+
+exports.getResumeFile = async (req, res) => {
+  try {
+    const resume = await Resume.findOne({ user: req.user.id }).lean();
+    if (!resume || !resume.fileUrl) {
+      return res.status(404).json({ message: 'Resume not found' });
+    }
+    return await streamPdfResponse(res, resume.fileUrl, 'resume.pdf');
+  } catch (err) {
+    console.error('Get resume file error:', err.message);
+    res.status(500).json({ message: 'Server error retrieving resume' });
+  }
+};
+
+exports.getResumeFileInternal = async (req, res) => {
+  try {
+    const secret = req.headers['x-worker-secret'];
+    if (!secret || secret !== process.env.WORKER_SECRET) {
+      return res.status(403).json({ message: 'Forbidden' });
+    }
+    if (!mongoose.isValidObjectId(req.params.userId)) {
+      return res.status(400).json({ message: 'Invalid user ID' });
+    }
+    const resume = await Resume.findOne({ user: req.params.userId }).lean();
+    if (!resume || !resume.fileUrl) {
+      return res.status(404).json({ message: 'Resume not found' });
+    }
+    return await streamPdfResponse(res, resume.fileUrl, 'resume.pdf');
+  } catch (err) {
+    console.error('Internal resume file error:', err.message);
+    res.status(500).json({ message: 'Server error retrieving resume' });
   }
 };
