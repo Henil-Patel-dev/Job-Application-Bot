@@ -16,13 +16,15 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { fillForm } = require('./ai/formFiller');
+const { fillForm, clickSubmitButton } = require('./ai/formFiller');
 const { encryptCookies, decryptCookies } = require('./cookieCrypto');
+const { assertSafeExternalUrl } = require('./urlValidator');
 
 const SCREENSHOT_DIR = path.join(__dirname, '../../screenshots');
 
 // Captcha indicator patterns — any of these in the page title/URL triggers a pause
 const CAPTCHA_SIGNALS = ['captcha', 'recaptcha', 'hcaptcha', 'challenge', 'verify you are human'];
+const CLOUDFLARE_TITLE_SIGNALS = ['just a moment', 'attention required'];
 const LOGIN_SIGNALS   = ['sign in', 'log in', 'login', 'signin'];
 
 function ensureScreenshotDir() {
@@ -31,14 +33,80 @@ function ensureScreenshotDir() {
   }
 }
 
+async function dismissCookieBanner(page) {
+  const selectors = [
+    '#onetrust-accept-btn-handler',
+    'button:has-text("Accept All")',
+    'button:has-text("Accept Cookies")',
+  ];
+  for (const sel of selectors) {
+    try {
+      const btn = page.locator(sel).first();
+      if ((await btn.count()) > 0 && (await btn.isVisible())) {
+        await btn.click({ timeout: 1500 });
+        return;
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+}
+
+async function captureFormScreenshot(page, screenshotPath) {
+  try {
+    const formLoc = page.locator('.jobs-easy-apply-modal, [role="dialog"] form, [role="dialog"], #application_form, #app form, form:has(input[type="file"]), form:has(input[name*="first_name" i])').first();
+    if ((await formLoc.count()) > 0) {
+      await formLoc.scrollIntoViewIfNeeded().catch(() => {});
+      await formLoc.screenshot({ path: screenshotPath });
+      return;
+    }
+  } catch {
+    // Fall back to fullPage screenshot
+  }
+  await page.screenshot({ path: screenshotPath, fullPage: true });
+}
+
+async function handleLinkedinEntry(page, context, encryptedCookiesStr) {
+  let host = '';
+  try { host = new URL(page.url()).hostname.toLowerCase(); } catch { return { mode: 'standard', activePage: page }; }
+  if (!host.endsWith('linkedin.com')) return { mode: 'standard', activePage: page };
+
+  if (!encryptedCookiesStr || (await isCaptchaOrLogin(page))) {
+    return { blocked: 'LinkedIn session missing or expired — update your li_at cookie on the Connections page.' };
+  }
+
+  const easyApplyBtn = page.getByRole('button', { name: /easy apply/i }).first();
+  if ((await easyApplyBtn.count()) > 0 && (await easyApplyBtn.isVisible().catch(() => false))) {
+    await easyApplyBtn.click({ timeout: 5000 });
+    await page.locator('[role="dialog"], .jobs-easy-apply-modal').first().waitFor({ state: 'visible', timeout: 6000 }).catch(() => {});
+    return { mode: 'easy-apply', activePage: page };
+  }
+
+  const extApply = page.locator('.jobs-apply-button, a:has-text("Apply"), button:has-text("Apply")').first();
+  if ((await extApply.count()) > 0 && (await extApply.isVisible().catch(() => false))) {
+    const [newPage] = await Promise.all([
+      context.waitForEvent('page', { timeout: 6000 }).catch(() => null),
+      extApply.click({ timeout: 5000 }).catch(() => {}),
+    ]);
+    if (newPage) {
+      await newPage.waitForLoadState('domcontentloaded', { timeout: 15000 }).catch(() => {});
+      await assertSafeExternalUrl(newPage.url());
+      return { mode: 'external', activePage: newPage };
+    }
+  }
+
+  return { mode: 'standard', activePage: page };
+}
+
 /**
- * Detects if the current page looks like a captcha or login wall.
+ * Detects if the current page looks like a captcha, Cloudflare challenge, or login wall.
  */
 async function isCaptchaOrLogin(page) {
   const title = (await page.title()).toLowerCase();
   const url   = page.url().toLowerCase();
   return (
     CAPTCHA_SIGNALS.some(s => title.includes(s) || url.includes(s)) ||
+    CLOUDFLARE_TITLE_SIGNALS.some(s => title.includes(s)) ||
     LOGIN_SIGNALS.some(s => title.includes(s))
   );
 }
@@ -57,13 +125,17 @@ async function runPlaywrightApply(
   userProfile = {},
   resumeLocalPath = null,
   encryptedCookiesStr = null,
-  onCaptchaDetected = null
+  onCaptchaDetected = null,
+  options = {}
 ) {
+  const { automationMode = 'semi-auto', onSemiAutoPause = null, fieldOverrides = [] } = options;
   ensureScreenshotDir();
 
   let browser = null;
   try {
-    const launchOptions = { headless: true };
+    await assertSafeExternalUrl(jobUrl);
+    const headless = process.env.PLAYWRIGHT_HEADLESS !== 'false';
+    const launchOptions = { headless };
     if (process.env.PROXY_SERVER) {
       launchOptions.proxy = {
         server:   process.env.PROXY_SERVER,
@@ -126,16 +198,92 @@ async function runPlaywrightApply(
       };
     }
 
-    // --- Hybrid LLM Form Filling ---
-    await fillForm(page, userProfile, resumeLocalPath);
+    // --- LinkedIn Easy Apply / External Redirect Handling ---
+    const liEntry = await handleLinkedinEntry(page, context, encryptedCookiesStr);
+    if (liEntry.blocked) {
+      if (onCaptchaDetected) await onCaptchaDetected(null);
+      return {
+        success: false,
+        screenshotPath: null,
+        message: liEntry.blocked,
+        requiresUserAction: true,
+        encryptedCookies: null,
+      };
+    }
+    const activePage = liEntry.activePage || page;
+
+    // --- Dismiss Cookie Banners & Hybrid LLM Form Filling ---
+    await dismissCookieBanner(activePage);
+    let filledFields = [];
+    let missingRequired = [];
+
+    if (liEntry.mode === 'easy-apply') {
+      const mergedByLabel = new Map();
+      for (let step = 0; step < 5; step++) {
+        const stepRes = await fillForm(activePage, userProfile, resumeLocalPath, fieldOverrides);
+        for (const f of stepRes.filledFields) mergedByLabel.set(f.label.toLowerCase(), f);
+        missingRequired = stepRes.missingRequired;
+        if (missingRequired.length > 0) break;
+
+        const submitBtn = activePage.getByRole('button', { name: /submit application/i }).first();
+        if ((await submitBtn.count()) > 0 && (await submitBtn.isVisible().catch(() => false))) break;
+
+        const nextBtn = activePage.getByRole('button', { name: /^(next|review|continue to next step)/i }).first();
+        if ((await nextBtn.count()) > 0 && (await nextBtn.isVisible().catch(() => false))) {
+          await nextBtn.click({ timeout: 3000 }).catch(() => {});
+          await activePage.waitForTimeout(600);
+        } else {
+          break;
+        }
+      }
+      filledFields = Array.from(mergedByLabel.values());
+    } else {
+      const res = await fillForm(activePage, userProfile, resumeLocalPath, fieldOverrides);
+      filledFields = res.filledFields;
+      missingRequired = res.missingRequired;
+    }
+
+    if (automationMode === 'semi-auto' || missingRequired.length > 0) {
+      const screenshotFilename = `receipt_${Date.now()}_${crypto.randomUUID()}.png`;
+      const screenshotPath = path.join(SCREENSHOT_DIR, screenshotFilename);
+      await captureFormScreenshot(activePage, screenshotPath);
+      const cookies = await context.cookies();
+      const encryptedResult = cookies.length ? encryptCookies(cookies) : null;
+      const publicScreenshot = `/screenshots/${screenshotFilename}`;
+
+      if (onSemiAutoPause) {
+        await onSemiAutoPause({ encryptedCookies: encryptedResult, screenshotPath: publicScreenshot, filledFields, missingRequired });
+      }
+
+      if (automationMode === 'semi-auto') {
+        const pauseMs = parseInt(process.env.DEMO_PAUSE_MS || (headless ? '0' : '30000'), 10);
+        if (pauseMs > 0) await activePage.waitForTimeout(pauseMs);
+      }
+
+      const msg = missingRequired.length > 0
+        ? `Missing required fields: ${missingRequired.join(', ')}. Open Edit Fields to complete.`
+        : 'Form filled in semi-auto mode; paused before submit for review.';
+
+      return {
+        success: false,
+        screenshotPath: publicScreenshot,
+        filledFields,
+        missingRequired,
+        message: msg,
+        requiresUserAction: true,
+        encryptedCookies: encryptedResult,
+      };
+    }
+
+    await clickSubmitButton(activePage);
 
     // Wait briefly for async submission triggered by form filling
-    await page.waitForTimeout(2000);
+    await activePage.waitForTimeout(2000);
 
     // Capture screenshot receipt
     const screenshotFilename = `receipt_${Date.now()}_${crypto.randomUUID()}.png`;
     const screenshotPath = path.join(SCREENSHOT_DIR, screenshotFilename);
-    await page.screenshot({ path: screenshotPath, fullPage: false });
+    await captureFormScreenshot(activePage, screenshotPath);
 
     // Encrypt final session cookies for potential reuse
     const finalCookies    = await context.cookies();

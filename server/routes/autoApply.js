@@ -34,25 +34,49 @@ router.get('/task/:id/screenshot', auth, async (req, res) => {
 router.patch('/task/:id/cancel', auth, async (req, res) => {
   try {
     const AutoApplyTask = require('../models/AutoApplyTask');
-    const task = await AutoApplyTask.findOneAndUpdate(
-      { _id: req.params.id, user: req.user.id },
-      { isCancelled: true },
-      { new: true }
-    );
-    if (!task) return res.status(404).json({ message: 'Task not found' });
-    res.json({ ok: true, task });
+    const existing = await AutoApplyTask.findOne({ _id: req.params.id, user: req.user.id });
+    if (!existing) return res.status(404).json({ message: 'Task not found' });
+
+    const immediateStop = ['Queued', 'User Action Required'].includes(existing.status);
+    existing.isCancelled = true;
+    if (immediateStop) {
+      existing.status = 'Failed';
+      existing.logs.push({ message: 'Cancelled by user.' });
+    }
+    await existing.save();
+    res.json({ ok: true, task: existing });
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
   }
 });
 
-// Re-queue a paused 'User Action Required' task after the user solves the captcha
+// Re-queue a paused 'User Action Required' task (optionally with edited fieldOverrides / modeOverride)
 router.patch('/task/:id/resume', auth, async (req, res) => {
   try {
     const AutoApplyTask = require('../models/AutoApplyTask');
+    const { fieldOverrides, modeOverride } = req.body || {};
+    const update = {
+      status: 'Queued',
+      isCancelled: false,
+      $push: {
+        logs: {
+          message: Array.isArray(fieldOverrides) && fieldOverrides.length
+            ? 'Re-queued with edited form fields.'
+            : 'Re-queued by user.',
+        },
+      },
+    };
+    if (Array.isArray(fieldOverrides)) {
+      update.fieldOverrides = fieldOverrides
+        .filter((f) => f && typeof f.label === 'string' && f.label.trim())
+        .map((f) => ({ label: f.label.trim(), value: String(f.value ?? '') }));
+    }
+    if (modeOverride === 'semi-auto' || modeOverride === 'fully-auto') {
+      update.modeOverride = modeOverride;
+    }
     const task = await AutoApplyTask.findOneAndUpdate(
       { _id: req.params.id, user: req.user.id, status: 'User Action Required' },
-      { status: 'Queued', $push: { logs: { message: 'Re-queued by user after captcha resolution.' } } },
+      update,
       { new: true }
     );
     if (!task) return res.status(404).json({ message: 'Task not found or not in User Action Required state.' });
@@ -69,9 +93,9 @@ router.post('/notify', (req, res) => {
   if (!secret || secret !== process.env.WORKER_SECRET) {
     return res.status(403).json({ message: 'Forbidden' });
   }
-  const { userId, taskId, status, log } = req.body;
+  const { userId, taskId, status, log, screenshotUrl, filledFields } = req.body;
   if (!userId) return res.status(400).json({ message: 'userId required' });
-  notifyUser(userId, { taskId, status, log });
+  notifyUser(userId, { taskId, status, log, screenshotUrl, filledFields });
   res.json({ ok: true });
 });
 

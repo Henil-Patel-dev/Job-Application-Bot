@@ -11,6 +11,9 @@ const autoApplyTaskSchema = new mongoose.Schema({
   logs: [{ message: String, timestamp: { type: Date, default: Date.now } }],
   screenshotUrl: { type: String, default: null },
   encryptedCookies: { type: String, default: null },
+  filledFields: [{ _id: false, label: String, value: String, required: Boolean, fieldType: String, options: [String] }],
+  fieldOverrides: [{ _id: false, label: String, value: String }],
+  modeOverride: { type: String, enum: ['semi-auto', 'fully-auto'], default: null },
   isCancelled: { type: Boolean, default: false },
 }, { timestamps: true });
 

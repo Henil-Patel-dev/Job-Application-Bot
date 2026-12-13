@@ -7,7 +7,7 @@ const { runPlaywrightApply } = require('./playwrightRunner');
 const API_BASE = process.env.MAIN_API_URL || 'http://localhost:5001/api';
 const WORKER_SECRET = process.env.WORKER_SECRET || '';
 
-async function notifyAPI(userId, taskId, status, log) {
+async function notifyAPI(userId, taskId, status, log, extra = {}) {
   try {
     const res = await fetch(`${API_BASE}/auto-apply/notify`, {
       method: 'POST',
@@ -15,7 +15,7 @@ async function notifyAPI(userId, taskId, status, log) {
         'Content-Type': 'application/json',
         'x-worker-secret': WORKER_SECRET,
       },
-      body: JSON.stringify({ userId: String(userId), taskId: String(taskId), status, log }),
+      body: JSON.stringify({ userId: String(userId), taskId: String(taskId), status, log, ...extra }),
     });
     if (!res.ok) {
       console.warn(`[Worker] SSE notify returned ${res.status}`);
@@ -71,9 +71,9 @@ async function processOne(task) {
       name:     task.user.name  || '',
       email:    task.user.email || '',
       phone:    task.user.phone || '',
+      location: task.user.location || '',
       skills:   resume?.skills  || [],
       summary:  resume?.summary || '',
-      extractedText: resume?.extractedText || '',
     };
 
     let resumeLocalPath = null;
@@ -97,6 +97,7 @@ async function processOne(task) {
     let result = { success: false, screenshotPath: null, message: 'No URL provided for job.' };
     if (jobUrl) {
       const initialCookies = claimed.encryptedCookies || task.user?.connections?.linkedin?.encryptedCookies || null;
+      const automationMode = claimed.modeOverride || task.user?.autoApply?.mode || 'semi-auto';
       result = await runPlaywrightApply(
         jobUrl,
         userProfile,
@@ -109,6 +110,28 @@ async function processOne(task) {
           };
           await AutoApplyTask.findByIdAndUpdate(task._id, update);
           await notifyAPI(userId, task._id, 'User Action Required', 'Captcha/login wall detected.');
+        },
+        {
+          automationMode,
+          fieldOverrides: claimed.fieldOverrides || [],
+          onSemiAutoPause: async ({ encryptedCookies, screenshotPath, filledFields, missingRequired }) => {
+            const msg = missingRequired?.length
+              ? `Missing required fields: ${missingRequired.join(', ')}. Open Edit Fields to complete.`
+              : 'Form filled in semi-auto mode; paused before submit for review.';
+            await AutoApplyTask.findByIdAndUpdate(task._id, {
+              $set: {
+                status: 'User Action Required',
+                ...(encryptedCookies ? { encryptedCookies } : {}),
+                ...(screenshotPath ? { screenshotUrl: screenshotPath } : {}),
+                ...(Array.isArray(filledFields) ? { filledFields } : {}),
+              },
+              $push: { logs: { message: msg } },
+            });
+            await notifyAPI(userId, task._id, 'User Action Required', msg, {
+              screenshotUrl: screenshotPath,
+              filledFields,
+            });
+          },
         }
       );
     }
@@ -145,7 +168,9 @@ async function processOne(task) {
       );
     }
 
-    await notifyAPI(userId, task._id, finalStatus, finalMsg);
+    await notifyAPI(userId, task._id, finalStatus, finalMsg, {
+      ...(result.screenshotPath ? { screenshotUrl: result.screenshotPath } : {}),
+    });
     console.log(`[Worker] Task ${task._id} finished: ${finalStatus}.`);
   } catch (err) {
     console.error(`[Worker] Task ${task._id} error:`, err.message);

@@ -42,6 +42,7 @@ const userSchema = new mongoose.Schema({
   },
   autoApply: {
     active: { type: Boolean, default: false },
+    mode: { type: String, enum: ['semi-auto', 'fully-auto'], default: 'semi-auto' },
     maxPerDay: { type: Number, default: 20 },
     minMatchScore: { type: Number, default: 75 },
     salaryPreference: { type: Boolean, default: true },

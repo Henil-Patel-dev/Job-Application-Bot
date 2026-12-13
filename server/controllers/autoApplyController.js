@@ -79,7 +79,7 @@ exports.getTasks = async (req, res) => {
   try {
     const AutoApplyTask = require('../models/AutoApplyTask');
     const tasks = await AutoApplyTask.find({ user: req.user.id })
-      .populate('job', 'title company location')
+      .populate('job', 'title company location sourceUrl source')
       .sort({ createdAt: -1 });
     res.json(tasks);
   } catch (err) {

@@ -15,12 +15,18 @@ async function executeAutoApply(userId) {
 
   const { minMatchScore, maxPerDay } = user.autoApply;
   
-  // Find jobs not yet applied to
-  const existingApps = await Application.find({ user: userId }).select('job').lean();
-  const appliedJobIds = existingApps.map(a => a.job);
+  // Find jobs not yet applied to or already in an active AutoApplyTask
+  const [existingApps, activeTasks] = await Promise.all([
+    Application.find({ user: userId }).select('job').lean(),
+    AutoApplyTask.find({ user: userId, status: { $in: ['Queued', 'Applying', 'User Action Required'] } }).select('job').lean(),
+  ]);
+  const excludedJobIds = [
+    ...existingApps.map(a => a.job),
+    ...activeTasks.map(t => t.job),
+  ];
   
   const [jobs, resume] = await Promise.all([
-    Job.find({ _id: { $nin: appliedJobIds } }).sort({ postedAt: -1 }).limit(100).lean(),
+    Job.find({ _id: { $nin: excludedJobIds } }).sort({ postedAt: -1 }).limit(100).lean(),
     Resume.findOne({ user: userId }).lean()
   ]);
   
