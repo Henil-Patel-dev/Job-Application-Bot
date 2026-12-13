@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const Job = require('../models/Job');
 const Resume = require('../models/Resume');
 const { computeMatchScore } = require('../utils/score');
+const { assertSafeExternalUrl } = require('../utils/urlValidator');
 
 const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -20,7 +21,9 @@ exports.getJobs = async (req, res) => {
       ];
     }
     if (location) {
-      filter.location = { $regex: location, $options: 'i' };
+      filter.location = location.toLowerCase() === 'india'
+        ? { $regex: 'india|bengaluru|bangalore|hyderabad|pune|mumbai|gurugram|gurgaon|noida|chennai', $options: 'i' }
+        : { $regex: location, $options: 'i' };
     }
     
     // Query directly from the unified Job collection (populated by cron)
@@ -77,6 +80,7 @@ exports.getJobById = async (req, res) => {
       }
     } else {
       const { computeMatchScore } = require('../utils/score');
+const { assertSafeExternalUrl } = require('../utils/urlValidator');
       matchScore = computeMatchScore([], job.skills);
     }
 
@@ -89,6 +93,14 @@ exports.getJobById = async (req, res) => {
 exports.createJob = async (req, res) => {
   try {
     const { title, company, location, type, description, skills, salary, sourceUrl } = req.body || {};
+    let cleanSourceUrl = sourceUrl;
+    if (sourceUrl) {
+      try {
+        cleanSourceUrl = await assertSafeExternalUrl(sourceUrl);
+      } catch (urlErr) {
+        return res.status(400).json({ message: urlErr.message });
+      }
+    }
     const job = new Job({
       title,
       company,
@@ -97,7 +109,7 @@ exports.createJob = async (req, res) => {
       description,
       skills: Array.isArray(skills) ? skills : [],
       salary,
-      sourceUrl,
+      sourceUrl: cleanSourceUrl,
       createdBy: req.user.id,
     });
     await job.save();
