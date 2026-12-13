@@ -15,6 +15,7 @@
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { fillForm } = require('./ai/formFiller');
 const { encryptCookies, decryptCookies } = require('./cookieCrypto');
 
@@ -132,7 +133,7 @@ async function runPlaywrightApply(
     await page.waitForTimeout(2000);
 
     // Capture screenshot receipt
-    const screenshotFilename = `receipt_${Date.now()}.png`;
+    const screenshotFilename = `receipt_${Date.now()}_${crypto.randomUUID()}.png`;
     const screenshotPath = path.join(SCREENSHOT_DIR, screenshotFilename);
     await page.screenshot({ path: screenshotPath, fullPage: false });
 

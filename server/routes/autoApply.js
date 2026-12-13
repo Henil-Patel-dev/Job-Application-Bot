@@ -10,6 +10,10 @@ router.get('/task/:id/screenshot', auth, async (req, res) => {
   try {
     const path = require('path');
     const fs = require('fs');
+    const mongoose = require('mongoose');
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid task ID' });
+    }
     const AutoApplyTask = require('../models/AutoApplyTask');
     const task = await AutoApplyTask.findOne({ _id: req.params.id, user: req.user.id }).select('screenshotUrl').lean();
     if (!task || !task.screenshotUrl) {
@@ -20,6 +24,8 @@ router.get('/task/:id/screenshot', auth, async (req, res) => {
     if (!fs.existsSync(filePath)) {
       return res.status(404).json({ message: 'Screenshot file not found' });
     }
+    res.set('Cache-Control', 'private, no-store');
+    res.set('X-Content-Type-Options', 'nosniff');
     res.sendFile(filePath);
   } catch {
     res.status(500).json({ message: 'Server error' });
