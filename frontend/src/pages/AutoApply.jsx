@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { FloppyDisk, Play, Spinner, Link as LinkIcon, CheckCircle, Copy, RocketLaunch } from "@phosphor-icons/react";
 import { getMyProfile, updateMyProfile } from "../services/userService";
@@ -39,6 +39,7 @@ export default function AutoApply() {
   const [editFields, setEditFields] = useState([]);
   const [newField, setNewField] = useState({ label: '', value: '' });
   const [resumingTaskId, setResumingTaskId] = useState(null);
+  const autoOpenedRef = useRef(new Set());
 
   useEffect(() => {
     Promise.all([
@@ -213,7 +214,9 @@ export default function AutoApply() {
       return;
     }
     setEditingTaskId(task._id);
-    setEditFields((task.filledFields || []).map(f => ({
+    const isMissing = (f) => Boolean(f.required) && !String(f.value || '').trim();
+    const sorted = [...(task.filledFields || [])].sort((a, b) => Number(isMissing(b)) - Number(isMissing(a)));
+    setEditFields(sorted.map(f => ({
       label: f.label,
       value: f.value || '',
       required: Boolean(f.required),
@@ -222,6 +225,23 @@ export default function AutoApply() {
     })));
     setNewField({ label: '', value: '' });
   };
+
+  useEffect(() => {
+    for (const id of Array.from(autoOpenedRef.current)) {
+      const t = tasks.find(x => x._id === id);
+      if (!t || t.status !== 'User Action Required') autoOpenedRef.current.delete(id);
+    }
+    if (editingTaskId) return;
+    const first = tasks.find(
+      t => t.status === 'User Action Required'
+        && !autoOpenedRef.current.has(t._id)
+        && (t.filledFields || []).some(f => f.required && !String(f.value || '').trim())
+    );
+    if (first) {
+      autoOpenedRef.current.add(first._id);
+      openEditDrawer(first);
+    }
+  }, [tasks, editingTaskId]);
 
   const handleSaveAndResume = async (taskId, modeOverride) => {
     try {

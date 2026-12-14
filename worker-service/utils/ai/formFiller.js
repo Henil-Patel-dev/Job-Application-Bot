@@ -49,9 +49,9 @@ async function extractPageA11y(page) {
 }
 
 /**
- * Calls Gemini to produce a field→value mapping from the A11y tree.
- * Tries Flash first; falls back to Pro on parse failure.
- * Returns: { fieldLabel: value, ... }
+ * Calls Gemini to produce a field→value mapping (plus unfilled required fields) from the A11y tree.
+ * Tries Flash first; falls back to Fallback model on parse failure.
+ * Returns: { fillMap: { [label]: value }, detectedRequired: [{ label, value, required, fieldType, options }] }
  */
 async function buildFieldMapping(a11ySnapshot, userProfile) {
   const safeProfile = {
@@ -73,24 +73,46 @@ ${cappedTree}
 User profile (use only what is relevant):
 ${JSON.stringify(safeProfile, null, 2)}
 
-Output a JSON object where:
-- Each key is the ARIA label or placeholder text of a form field you found in the tree
-- Each value is the exact text to fill in from the user profile
+Output a JSON object where each key is the ARIA label or placeholder text of a form field found in the tree, and each value is an object:
+{ "value": "<exact text from profile, or empty string \"\" if unknown>", "required": true|false, "fieldType": "text|select|radio|combobox|textarea|checkbox", "options": ["..."] }
 
-Only include fields you can fill. Skip file upload fields. Output ONLY valid JSON.`;
+Rules:
+- Include fields you can fill from the user profile.
+- ALSO include ALL required fields you CANNOT fill from the profile (set "value": "", "required": true, and include "options" if visible in the tree).
+- Skip file upload fields. Output ONLY valid JSON.`;
 
   for (const model of [FLASH_MODEL, FALLBACK_MODEL]) {
     try {
       const response = await ai.models.generateContent({ model, contents: prompt });
       let text = (response.text || '{}').replace(/^```json\s*/m, '').replace(/```\s*$/m, '').trim();
       const parsed = JSON.parse(text);
-      console.log(`[FormFiller] Field mapping built with ${model}: ${Object.keys(parsed).length} fields.`);
-      return parsed;
+      const fillMap = {};
+      const detectedRequired = [];
+      for (const [label, entry] of Object.entries(parsed || {})) {
+        if (!label) continue;
+        if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+          const val = entry.value == null ? '' : String(entry.value);
+          if (val.trim()) fillMap[label] = val;
+          if (entry.required) {
+            detectedRequired.push({
+              label,
+              value: val.trim(),
+              required: true,
+              fieldType: String(entry.fieldType || 'text'),
+              options: Array.isArray(entry.options) ? entry.options.map(String).filter(Boolean).slice(0, 30) : [],
+            });
+          }
+        } else if (entry != null && String(entry).trim()) {
+          fillMap[label] = String(entry);
+        }
+      }
+      console.log(`[FormFiller] Field mapping built with ${model}: ${Object.keys(fillMap).length} fillable, ${detectedRequired.length} required.`);
+      return { fillMap, detectedRequired };
     } catch (err) {
       console.warn(`[FormFiller] ${model} failed:`, err.message);
     }
   }
-  return {};
+  return { fillMap: {}, detectedRequired: [] };
 }
 
 /**
@@ -157,20 +179,31 @@ async function extractMandatoryFields(page, resumeUploaded = false) {
 
       const cleanLabel = (txt) => String(txt || '').replace(/\*/g, '').replace(/\s+/g, ' ').trim();
       const getLabelFor = (el) => {
+        const labelledBy = el.getAttribute('aria-labelledby');
+        if (labelledBy) {
+          const raw = labelledBy.split(/\s+/).map((id) => document.getElementById(id)?.innerText || '').join(' ').trim();
+          if (raw) return { text: cleanLabel(raw), raw };
+        }
         if (el.id) {
           const lbl = form.querySelector(`label[for="${CSS.escape(el.id)}"]`);
           if (lbl) return { text: cleanLabel(lbl.innerText), raw: lbl.innerText };
         }
-        const parentLbl = el.closest('label, .field, .application-field, [class*="field"]');
+        const parentLbl = el.closest('label, .field, .application-field, .application-question, [class*="field"], [class*="question"]');
         const lblEl = parentLbl?.querySelector('label, legend, [class*="label"]');
         if (lblEl) return { text: cleanLabel(lblEl.innerText), raw: lblEl.innerText };
         const aria = el.getAttribute('aria-label') || el.getAttribute('placeholder') || '';
         return { text: cleanLabel(aria), raw: aria };
       };
 
+      const isFieldRequired = (el, rawLabel) => {
+        if (el.required || el.getAttribute('aria-required') === 'true' || /\*|\(required\)/i.test(rawLabel)) return true;
+        const wrapper = el.closest('.field, .application-field, .application-question, [class*="field"], [class*="question"]');
+        return Boolean(wrapper?.querySelector('.required, [class*="required"]'));
+      };
+
       const seen = new Set();
       const out = [];
-      const controls = form.querySelectorAll('input, select, textarea');
+      const controls = form.querySelectorAll('input, select, textarea, [role="textbox"], [role="combobox"]');
 
       for (const el of controls) {
         const type = (el.getAttribute('type') || '').toLowerCase();
@@ -198,8 +231,7 @@ async function extractMandatoryFields(page, resumeUploaded = false) {
 
         const { text: label, raw } = getLabelFor(el);
         if (!label || seen.has(label.toLowerCase())) continue;
-        const isReq = el.required || el.getAttribute('aria-required') === 'true' || /\*/.test(raw);
-        if (!isReq) continue;
+        if (!isFieldRequired(el, raw)) continue;
         seen.add(label.toLowerCase());
 
         const tag = el.tagName.toLowerCase();
@@ -213,7 +245,7 @@ async function extractMandatoryFields(page, resumeUploaded = false) {
           ? (hasResume && el.files?.length ? 'Resume attached' : '')
           : type === 'checkbox'
             ? (el.checked ? 'true' : '')
-            : String(el.value || '').trim();
+            : String((el.value !== undefined ? el.value : el.textContent) || '').trim();
 
         out.push({ label, value, required: true, fieldType, options });
       }
@@ -255,9 +287,11 @@ async function uploadResumeFile(page, resumePath) {
  */
 async function fillForm(page, userProfile, resumeLocalPath = null, fieldOverrides = []) {
   const a11ySnapshot = await extractPageA11y(page);
-  const llmMapping = a11ySnapshot ? await buildFieldMapping(a11ySnapshot, userProfile) : {};
+  const { fillMap, detectedRequired } = a11ySnapshot
+    ? await buildFieldMapping(a11ySnapshot, userProfile)
+    : { fillMap: {}, detectedRequired: [] };
   const deterministic = buildDeterministicMapping(userProfile);
-  const merged = { ...deterministic, ...llmMapping };
+  const merged = { ...deterministic, ...fillMap };
   for (const item of fieldOverrides || []) {
     if (item?.label) merged[item.label] = String(item.value ?? '');
   }
@@ -268,6 +302,14 @@ async function fillForm(page, userProfile, resumeLocalPath = null, fieldOverride
 
   const byLabel = new Map();
   for (const f of mandatoryFields) byLabel.set(f.label.toLowerCase(), f);
+  for (const f of detectedRequired) {
+    const key = f.label.toLowerCase();
+    if (!byLabel.has(key)) {
+      byLabel.set(key, f);
+    } else if (!byLabel.get(key).options?.length && f.options?.length) {
+      byLabel.get(key).options = f.options;
+    }
+  }
   for (const f of actuallyFilled) {
     const key = f.label.toLowerCase();
     if (!byLabel.has(key)) {
