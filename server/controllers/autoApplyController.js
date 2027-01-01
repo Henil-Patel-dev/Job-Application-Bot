@@ -62,6 +62,23 @@ exports.enqueueTask = async (req, res) => {
       return res.status(404).json({ message: 'Job not found.' });
     }
     const AutoApplyTask = require('../models/AutoApplyTask');
+
+    // Idempotency: never create a second application to the same job.
+    if (await Application.exists({ user: req.user.id, job: jobId })) {
+      return res.status(409).json({ message: 'You have already applied to this job.' });
+    }
+    const existing = await AutoApplyTask.findOne({
+      user: req.user.id,
+      job: jobId,
+      status: { $in: ['Queued', 'Applying', 'User Action Required', 'Submitted'] },
+    }).select('_id status');
+    if (existing) {
+      return res.status(409).json({
+        message: `An auto-apply task for this job already exists (${existing.status}).`,
+        taskId: existing._id,
+      });
+    }
+
     const task = await AutoApplyTask.create({
       user: req.user.id,
       job: jobId,
@@ -84,6 +101,63 @@ exports.getTasks = async (req, res) => {
     res.json(tasks);
   } catch (err) {
     console.error("Get Tasks Error:", err);
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+/**
+ * Re-queue a paused task. A task that already clicked submit may have gone through,
+ * so it is only re-queued when the user explicitly confirms (confirmResubmit: true).
+ */
+exports.resumeTask = async (req, res) => {
+  try {
+    const AutoApplyTask = require('../models/AutoApplyTask');
+    const { fieldOverrides, modeOverride, confirmResubmit } = req.body || {};
+
+    const current = await AutoApplyTask.findOne({
+      _id: req.params.id,
+      user: req.user.id,
+      status: 'User Action Required',
+    }).select('submitAttemptedAt');
+    if (!current) {
+      return res.status(404).json({ message: 'Task not found or not in User Action Required state.' });
+    }
+    if (current.submitAttemptedAt && confirmResubmit !== true) {
+      return res.status(409).json({
+        message: 'This application may already have been submitted. Check the screenshot and your email, then confirm to retry.',
+        requiresConfirmation: true,
+      });
+    }
+
+    const update = {
+      status: 'Queued',
+      isCancelled: false,
+      $push: {
+        logs: {
+          message: Array.isArray(fieldOverrides) && fieldOverrides.length
+            ? 'Re-queued with edited form fields.'
+            : 'Re-queued by user.',
+        },
+      },
+    };
+    if (current.submitAttemptedAt) update.submitAttemptedAt = null; // user confirmed a retry
+    if (Array.isArray(fieldOverrides)) {
+      update.fieldOverrides = fieldOverrides
+        .filter((f) => f && typeof f.label === 'string' && f.label.trim())
+        .map((f) => ({ label: f.label.trim(), value: String(f.value ?? '') }));
+    }
+    if (modeOverride === 'semi-auto' || modeOverride === 'fully-auto') {
+      update.modeOverride = modeOverride;
+    }
+    const task = await AutoApplyTask.findOneAndUpdate(
+      { _id: req.params.id, user: req.user.id, status: 'User Action Required' },
+      update,
+      { new: true }
+    );
+    if (!task) return res.status(404).json({ message: 'Task not found or not in User Action Required state.' });
+    res.json({ ok: true, task });
+  } catch (err) {
+    console.error('Resume Task Error:', err);
     res.status(500).json({ message: 'Server error' });
   }
 };
