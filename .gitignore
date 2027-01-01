@@ -175,3 +175,6 @@ server/render.yaml
 # vendored ECC skills (see .claude/README.md)
 !.claude/skills/
 !.claude/skills/**
+
+# worker receipt screenshots (contain applicant details)
+/screenshots/
