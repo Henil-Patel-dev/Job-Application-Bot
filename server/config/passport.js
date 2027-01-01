@@ -4,6 +4,7 @@ const GitHubStrategy = require('passport-github2').Strategy;
 const User = require('../models/User');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
+const { cookieStateStore, linkProvider } = require('../utils/oauthSecurity');
 
 const generateRandomPassword = async () => {
   const password = crypto.randomUUID();
@@ -15,7 +16,8 @@ if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
   passport.use(new GoogleStrategy({
       clientID: process.env.GOOGLE_CLIENT_ID,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-      callbackURL: process.env.BACKEND_URL ? `${process.env.BACKEND_URL}/api/auth/google/callback` : "/api/auth/google/callback"
+      callbackURL: process.env.BACKEND_URL ? `${process.env.BACKEND_URL}/api/auth/google/callback` : "/api/auth/google/callback",
+      store: cookieStateStore,
     },
     async (accessToken, refreshToken, profile, done) => {
       try {
@@ -27,10 +29,7 @@ if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
         }
         let user = await User.findOne({ email });
         if (user) {
-          if (!user.googleId) {
-            user.googleId = profile.id;
-            await user.save();
-          }
+          await linkProvider(user, 'googleId', profile.id);
           return done(null, user);
         }
         
@@ -55,7 +54,8 @@ if (process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET) {
       clientID: process.env.GITHUB_CLIENT_ID,
       clientSecret: process.env.GITHUB_CLIENT_SECRET,
       callbackURL: process.env.BACKEND_URL ? `${process.env.BACKEND_URL}/api/auth/github/callback` : "/api/auth/github/callback",
-      scope: ['user:email']
+      scope: ['user:email'],
+      store: cookieStateStore,
     },
     async (accessToken, refreshToken, profile, done) => {
       try {
@@ -69,10 +69,7 @@ if (process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET) {
         
         let user = await User.findOne({ email });
         if (user) {
-          if (!user.githubId) {
-            user.githubId = profile.id;
-            await user.save();
-          }
+          await linkProvider(user, 'githubId', profile.id);
           return done(null, user);
         }
         

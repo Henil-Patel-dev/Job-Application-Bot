@@ -113,6 +113,7 @@ beforeAll(() => {
 const run = (url, extra = {}, cv = resume) => runPlaywrightApply(url, PROFILE, cv, null, null, {
   assertUrl: async () => {},
   isUrlAllowed: () => true,
+  isBlockedIp: () => false,
   screenshotDir: tmp,
   confirmTimeoutMs: 3000,
   ...extra,

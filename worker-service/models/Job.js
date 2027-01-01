@@ -21,6 +21,7 @@ const jobSchema = new mongoose.Schema({
   sourceUrl:   String,
   jobHash:     { type: String, unique: true, sparse: true },
   scrapedAt:   { type: Date },
+  createdBy:   { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   postedAt:    { type: Date, default: Date.now },
 });
 

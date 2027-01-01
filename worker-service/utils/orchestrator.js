@@ -42,6 +42,14 @@ async function processOne(task) {
   }
 
   const userId = task.user._id || task.user;
+  // Never send one user's details to a job another user typed in.
+  if (task.job.createdBy && String(task.job.createdBy) !== String(userId)) {
+    await AutoApplyTask.findByIdAndUpdate(task._id, {
+      $set: { status: 'Failed' },
+      $push: { logs: { message: 'This job posting is private to another account.' } },
+    });
+    return;
+  }
 
   // Cheap checks first: never launch a browser for a duplicate or over-cap task.
   const pre = await preflight({

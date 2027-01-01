@@ -9,7 +9,7 @@ delete process.env.GOOGLE_API_KEY;
 process.env.AES_SECRET = process.env.AES_SECRET || 'x'.repeat(40);
 
 // The only thing relaxed: the fixture lives on loopback, which production refuses.
-jest.mock('../utils/urlValidator', () => ({ assertSafeExternalUrl: async () => {}, isSafeExternalUrl: () => true }));
+jest.mock('../utils/urlValidator', () => ({ assertSafeExternalUrl: async () => {}, isSafeExternalUrl: () => true, isPrivateIp: () => false }));
 jest.setTimeout(120000);
 
 const mongoose = require('mongoose');

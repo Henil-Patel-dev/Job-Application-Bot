@@ -19,7 +19,8 @@ const crypto = require('crypto');
 const { fillForm, clickSubmitButton } = require('./ai/formFiller');
 const { ROOT_SELECTOR, markApplicationRoot, dismissConsentBanner, detectCaptcha } = require('./ai/formDom');
 const { encryptCookies, decryptCookies } = require('./cookieCrypto');
-const { assertSafeExternalUrl, isSafeExternalUrl } = require('./urlValidator');
+const { assertSafeExternalUrl, isSafeExternalUrl, isPrivateIp } = require('./urlValidator');
+const { startEgressProxy } = require('./egressProxy');
 const {
   isSubmissionRequest, hasConfirmationText, looksLikeConfirmationUrl, decideOutcome, findUntraceableFields,
 } = require('./submissionGuard');
@@ -139,6 +140,7 @@ async function runPlaywrightApply(
     // Injectable so tests can point the runner at a local fixture server.
     assertUrl = assertSafeExternalUrl,
     isUrlAllowed = isSafeExternalUrl,
+    isBlockedIp = isPrivateIp,
     screenshotDir = SCREENSHOT_DIR,
     confirmTimeoutMs = 8000,
   } = options;
@@ -146,6 +148,7 @@ async function runPlaywrightApply(
 
   let browser = null;
   let submitAttempted = false;
+  let egress = null;
   try {
     await assertUrl(jobUrl);
     const headless = process.env.PLAYWRIGHT_HEADLESS !== 'false';
@@ -157,12 +160,17 @@ async function runPlaywrightApply(
         password: process.env.PROXY_PASSWORD || undefined,
       };
       console.log(`[Playwright] Using proxy: ${process.env.PROXY_SERVER}`);
+      console.warn('[Playwright] With an external proxy, private-network blocking is the proxy\'s job.');
+    } else {
+      egress = await startEgressProxy({ isBlockedIp });
+      launchOptions.proxy = { server: egress.url };
     }
 
     browser = await chromium.launch(launchOptions);
     const context = await browser.newContext();
 
-    // Block navigations (including redirects) to non-https or private/loopback hosts.
+    // Refuse obviously unsafe navigations early. Redirects and subresources are
+    // enforced by the egress proxy above, which sees every connection.
     await context.route('**/*', (route) => {
       const req = route.request();
       if (req.isNavigationRequest() && !isUrlAllowed(req.url())) {
@@ -405,6 +413,7 @@ async function runPlaywrightApply(
     return { success: false, screenshotPath: null, message: err.message, requiresUserAction: false, encryptedCookies: null };
   } finally {
     if (browser) await browser.close();
+    if (egress) await egress.close();
   }
 }
 
