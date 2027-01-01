@@ -17,6 +17,8 @@ const autoApplyTaskSchema = new mongoose.Schema({
   isCancelled: { type: Boolean, default: false },
   // Set right before the submit click. A task with this set must never be re-queued automatically.
   submitAttemptedAt: { type: Date, default: null },
+  // Set when the daily cap holds a task back; the worker skips it until then.
+  deferredUntil: { type: Date, default: null },
 }, { timestamps: true });
 
 // At most one live task per user and job, even under concurrent requests (MongoDB 6+).

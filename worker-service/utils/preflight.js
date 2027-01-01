@@ -11,18 +11,24 @@
  */
 const { startOfUtcDay, isDailyCapReached } = require('./submissionGuard');
 
-async function preflight({ userId, jobId, automationMode, Application, dailyCap, now = new Date() }) {
+async function preflight({ userId, jobId, automationMode, Application, AutoApplyTask, dailyCap, now = new Date() }) {
   const existing = await Application.exists({ user: userId, job: jobId });
   if (existing) {
     return { action: 'skip-duplicate', message: 'Skipped: an application for this job is already recorded.' };
   }
 
   if (automationMode === 'fully-auto') {
-    const countToday = await Application.countDocuments({
+    const since = startOfUtcDay(now);
+    const confirmed = await Application.countDocuments({
       user: userId,
       source: 'autoapply',
-      appliedAt: { $gte: startOfUtcDay(now) },
+      appliedAt: { $gte: since },
     });
+    // Unverified submits may well have gone through, so they count too.
+    const attempted = AutoApplyTask
+      ? await AutoApplyTask.countDocuments({ user: userId, submitAttemptedAt: { $gte: since } })
+      : 0;
+    const countToday = Math.max(confirmed, attempted);
     if (isDailyCapReached(countToday, dailyCap)) {
       return {
         action: 'defer',

@@ -128,15 +128,29 @@ async function start() {
   const { encryptCookies } = require('./utils/cookieCrypto');
   const User = require('./models/User');
 
-  wss.on('connection', (ws) => {
+  const MAX_LOGIN_BROWSERS = parseInt(process.env.MAX_LOGIN_BROWSERS || '3', 10);
+  let activeLogins = 0;
+
+  wss.on('connection', (ws, req) => {
+    // The session is an httpOnly cookie, so the browser attaches it to any origin's
+    // socket: refuse origins other than our own frontend.
+    const allowed = (process.env.FRONTEND_URL || 'http://localhost:5173').split(',').map((o) => o.trim().replace(/\/$/, ''));
+    if (req.headers.origin && !allowed.includes(req.headers.origin)) return ws.close(1008, 'Origin not allowed');
+
     let browser = null;
     let page = null;
     let context = null;
     let frameTimer = null;
     let closed = false;
+    let starting = false;
+    let counted = false;
+    let idleTimer = null;
+    const release = () => { if (counted) { counted = false; activeLogins -= 1; } };
 
     const cleanup = async () => {
       closed = true;
+      release();
+      if (idleTimer) clearTimeout(idleTimer);
       if (frameTimer) clearInterval(frameTimer);
       if (browser) await browser.close().catch(() => {});
       browser = null;
@@ -155,11 +169,24 @@ async function start() {
       try { msg = JSON.parse(raw); } catch (_) { return; }
 
       if (msg.action === 'start_login') {
+        // One browser per socket and a global ceiling: each one is a full Chromium.
+        if (starting || browser) return;
+        if (activeLogins >= MAX_LOGIN_BROWSERS) {
+          send({ type: 'error', message: 'Too many sign-in sessions are open. Try again in a few minutes.' });
+          return;
+        }
+        starting = true;
+        activeLogins += 1;
+        counted = true;
+        idleTimer = setTimeout(() => { send({ type: 'error', message: 'Sign-in session timed out.' }); ws.close(); }, 5 * 60 * 1000);
         try {
           send({ type: 'status', message: 'Verifying session...' });
           const apiBase = (process.env.MAIN_API_URL || 'http://localhost:5001/api').replace(/\/$/, '');
           const meRes = await fetch(`${apiBase}/auth/me`, {
-            headers: { Authorization: `Bearer ${msg.token || ''}` }
+            headers: {
+              ...(msg.token ? { Authorization: `Bearer ${msg.token}` } : {}),
+              ...(req.headers.cookie ? { Cookie: req.headers.cookie } : {}),
+            }
           });
           if (!meRes.ok) {
             send({ type: 'error', message: 'Unauthorized. Please log in again.' });

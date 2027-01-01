@@ -138,6 +138,7 @@ exports.resumeTask = async (req, res) => {
     const update = {
       status: 'Queued',
       isCancelled: false,
+      deferredUntil: null,
       $push: {
         logs: {
           message: Array.isArray(fieldOverrides) && fieldOverrides.length
