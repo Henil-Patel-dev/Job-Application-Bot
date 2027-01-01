@@ -1,6 +1,6 @@
 const router = require('express').Router();
 const auth = require('../middleware/auth');
-const { getQueue, enqueueTask, getTasks } = require('../controllers/autoApplyController');
+const { getQueue, enqueueTask, getTasks, resumeTask } = require('../controllers/autoApplyController');
 const { addClient, removeClient, notifyUser } = require('../utils/sseManager');
 
 router.post('/queue', auth, getQueue);
@@ -51,40 +51,7 @@ router.patch('/task/:id/cancel', auth, async (req, res) => {
 });
 
 // Re-queue a paused 'User Action Required' task (optionally with edited fieldOverrides / modeOverride)
-router.patch('/task/:id/resume', auth, async (req, res) => {
-  try {
-    const AutoApplyTask = require('../models/AutoApplyTask');
-    const { fieldOverrides, modeOverride } = req.body || {};
-    const update = {
-      status: 'Queued',
-      isCancelled: false,
-      $push: {
-        logs: {
-          message: Array.isArray(fieldOverrides) && fieldOverrides.length
-            ? 'Re-queued with edited form fields.'
-            : 'Re-queued by user.',
-        },
-      },
-    };
-    if (Array.isArray(fieldOverrides)) {
-      update.fieldOverrides = fieldOverrides
-        .filter((f) => f && typeof f.label === 'string' && f.label.trim())
-        .map((f) => ({ label: f.label.trim(), value: String(f.value ?? '') }));
-    }
-    if (modeOverride === 'semi-auto' || modeOverride === 'fully-auto') {
-      update.modeOverride = modeOverride;
-    }
-    const task = await AutoApplyTask.findOneAndUpdate(
-      { _id: req.params.id, user: req.user.id, status: 'User Action Required' },
-      update,
-      { new: true }
-    );
-    if (!task) return res.status(404).json({ message: 'Task not found or not in User Action Required state.' });
-    res.json({ ok: true, task });
-  } catch (err) {
-    res.status(500).json({ message: 'Server error' });
-  }
-});
+router.patch('/task/:id/resume', auth, resumeTask);
 
 // Internal webhook: worker posts here when task state changes.
 // Guarded by a shared secret (WORKER_SECRET) instead of JWT.

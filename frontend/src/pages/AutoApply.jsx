@@ -5,6 +5,19 @@ import { getMyProfile, updateMyProfile } from "../services/userService";
 import { getAutoApplyQueue, runAutoApply, enqueueAutoApplyTask, getAutoApplyTasks, cancelAutoApplyTask, resumeAutoApplyTask } from "../services/applicationService";
 import { Link } from "react-router-dom";
 
+// A task that already clicked submit may have gone through; the API asks for explicit
+// confirmation before re-queuing it so a retry cannot silently create a duplicate.
+async function resumeWithConfirm(taskId, payload) {
+  try {
+    return await resumeAutoApplyTask(taskId, payload);
+  } catch (err) {
+    if (err.data?.requiresConfirmation && window.confirm(`${err.message}\n\nRetry anyway?`)) {
+      return resumeAutoApplyTask(taskId, { ...payload, confirmResubmit: true });
+    }
+    throw err;
+  }
+}
+
 export default function AutoApply() {
   const navigate = useNavigate();
   const [active, setActive] = useState(false);
@@ -250,7 +263,7 @@ export default function AutoApply() {
       if (newField.label.trim()) {
         combined.push({ label: newField.label.trim(), value: newField.value });
       }
-      await resumeAutoApplyTask(taskId, { fieldOverrides: combined, modeOverride });
+      await resumeWithConfirm(taskId, { fieldOverrides: combined, modeOverride });
       setEditingTaskId(null);
       setTasks(prev => prev.map(t => (
         t._id === taskId
@@ -494,7 +507,7 @@ export default function AutoApply() {
                         <button
                           onClick={async () => {
                             try {
-                              await resumeAutoApplyTask(task._id);
+                              await resumeWithConfirm(task._id);
                               setTasks(prev => prev.map(t => t._id === task._id ? { ...t, status: 'Queued' } : t));
                               setPollUntil(Date.now() + 15000);
                             } catch (err) {

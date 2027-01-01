@@ -13,8 +13,11 @@ export async function apiJson(path, options = {}, fallbackError = 'Request faile
   });
 
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.message || fallbackError);
+    const body = await res.json().catch(() => ({}));
+    const error = new Error(body.message || fallbackError);
+    error.status = res.status;
+    error.data = body;
+    throw error;
   }
   return res.json();
 }

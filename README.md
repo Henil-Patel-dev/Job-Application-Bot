@@ -64,6 +64,24 @@ cp worker-service/.env.example worker-service/.env
 (cd worker-service && npm start)
 ```
 
+## Submission Safety Model
+
+Auto-apply sends real applications to real employers, so the worker is conservative by design:
+
+- **Never claims success without evidence.** A run is `Submitted` only if a confirmation message appears, or a successful submission request is followed by a move to a confirmation-like URL. If the form may have gone through but cannot be confirmed, the task becomes `User Action Required` (not `Failed`), so it is never retried blindly.
+- **No blind retries after submit.** The worker records `submitAttemptedAt` *before* clicking submit. The stale-task sweeper sends such tasks to a human instead of re-queuing them, and the API asks for explicit confirmation before re-queuing one.
+- **No duplicate applications.** Enqueueing is rejected (409) if you already applied to the job or a live task exists; the worker re-checks before launching a browser.
+- **Fully-auto only submits your own data.** Answers that are not traceable to your profile or your explicit edits (for example work-authorization or consent questions chosen by the LLM) pause the task for review.
+- **Daily cap.** Fully-auto submissions per UTC day are limited to the lower of your `Max per day` setting and the operator's `MAX_AUTO_SUBMITS_PER_DAY` ceiling; an invalid value blocks submissions.
+- **Safer clicking and navigation.** Submit is clicked only inside the application form (never a page-level "Apply now" link), and redirects to non-HTTPS or private addresses are blocked.
+
+## Tests
+
+```bash
+(cd server && npm test)
+(cd worker-service && npx playwright install chromium && npm test)   # browser tests use a local fake employer site
+```
+
 ## Documentation
 
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — System boundaries, request flows, and data architecture.

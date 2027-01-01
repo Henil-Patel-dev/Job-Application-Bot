@@ -149,14 +149,6 @@ server/resetDb.js
 worker-service/test-a11y.js
 worker-service/dummy-form.html
 
-# Test files (do not affect production)
-*.test.js
-*.spec.js
-**/__tests__/
-**/*.test.ts
-**/*.spec.ts
-jest.config.*
-vitest.config.*
 
 # Docs / ADRs (dev-only reference material)
 docs/

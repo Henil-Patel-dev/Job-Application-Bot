@@ -17,8 +17,12 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { fillForm, clickSubmitButton } = require('./ai/formFiller');
+const { ROOT_SELECTOR, markApplicationRoot, dismissConsentBanner, detectCaptcha } = require('./ai/formDom');
 const { encryptCookies, decryptCookies } = require('./cookieCrypto');
-const { assertSafeExternalUrl } = require('./urlValidator');
+const { assertSafeExternalUrl, isSafeExternalUrl } = require('./urlValidator');
+const {
+  isSubmissionRequest, hasConfirmationText, looksLikeConfirmationUrl, decideOutcome, findUntraceableFields,
+} = require('./submissionGuard');
 
 const SCREENSHOT_DIR = path.join(__dirname, '../../screenshots');
 
@@ -27,18 +31,15 @@ const CAPTCHA_SIGNALS = ['captcha', 'recaptcha', 'hcaptcha', 'challenge', 'verif
 const CLOUDFLARE_TITLE_SIGNALS = ['just a moment', 'attention required'];
 const LOGIN_SIGNALS   = ['sign in', 'log in', 'login', 'signin'];
 
-function ensureScreenshotDir() {
-  if (!fs.existsSync(SCREENSHOT_DIR)) {
-    fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+function ensureScreenshotDir(dir = SCREENSHOT_DIR) {
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
   }
 }
 
 async function dismissCookieBanner(page) {
-  const selectors = [
-    '#onetrust-accept-btn-handler',
-    'button:has-text("Accept All")',
-    'button:has-text("Accept Cookies")',
-  ];
+  if (await dismissConsentBanner(page)) return;
+  const selectors = ['#onetrust-accept-btn-handler', 'button:has-text("Accept All")', 'button:has-text("Accept Cookies")'];
   for (const sel of selectors) {
     try {
       const btn = page.locator(sel).first();
@@ -54,8 +55,10 @@ async function dismissCookieBanner(page) {
 
 async function captureFormScreenshot(page, screenshotPath) {
   try {
-    const formLoc = page.locator('.jobs-easy-apply-modal, [role="dialog"] form, [role="dialog"], #application_form, #app form, form:has(input[type="file"]), form:has(input[name*="first_name" i])').first();
-    if ((await formLoc.count()) > 0) {
+    await markApplicationRoot(page);
+    const formLoc = page.locator(ROOT_SELECTOR).first();
+    const isBody = await formLoc.evaluate((n) => n.tagName === 'BODY').catch(() => true);
+    if ((await formLoc.count()) > 0 && !isBody) {
       await formLoc.scrollIntoViewIfNeeded().catch(() => {});
       await formLoc.screenshot({ path: screenshotPath });
       return;
@@ -66,7 +69,7 @@ async function captureFormScreenshot(page, screenshotPath) {
   await page.screenshot({ path: screenshotPath, fullPage: true });
 }
 
-async function handleLinkedinEntry(page, context, encryptedCookiesStr) {
+async function handleLinkedinEntry(page, context, encryptedCookiesStr, assertUrl = assertSafeExternalUrl) {
   let host = '';
   try { host = new URL(page.url()).hostname.toLowerCase(); } catch { return { mode: 'standard', activePage: page }; }
   if (!host.endsWith('linkedin.com')) return { mode: 'standard', activePage: page };
@@ -90,7 +93,7 @@ async function handleLinkedinEntry(page, context, encryptedCookiesStr) {
     ]);
     if (newPage) {
       await newPage.waitForLoadState('domcontentloaded', { timeout: 15000 }).catch(() => {});
-      await assertSafeExternalUrl(newPage.url());
+      await assertUrl(newPage.url());
       return { mode: 'external', activePage: newPage };
     }
   }
@@ -128,12 +131,22 @@ async function runPlaywrightApply(
   onCaptchaDetected = null,
   options = {}
 ) {
-  const { automationMode = 'semi-auto', onSemiAutoPause = null, fieldOverrides = [] } = options;
-  ensureScreenshotDir();
+  const {
+    automationMode = 'semi-auto',
+    onSemiAutoPause = null,
+    onSubmitAttempt = null,
+    fieldOverrides = [],
+    // Injectable so tests can point the runner at a local fixture server.
+    assertUrl = assertSafeExternalUrl,
+    isUrlAllowed = isSafeExternalUrl,
+    screenshotDir = SCREENSHOT_DIR,
+    confirmTimeoutMs = 8000,
+  } = options;
+  ensureScreenshotDir(screenshotDir);
 
   let browser = null;
   try {
-    await assertSafeExternalUrl(jobUrl);
+    await assertUrl(jobUrl);
     const headless = process.env.PLAYWRIGHT_HEADLESS !== 'false';
     const launchOptions = { headless };
     if (process.env.PROXY_SERVER) {
@@ -147,6 +160,16 @@ async function runPlaywrightApply(
 
     browser = await chromium.launch(launchOptions);
     const context = await browser.newContext();
+
+    // Block navigations (including redirects) to non-https or private/loopback hosts.
+    await context.route('**/*', (route) => {
+      const req = route.request();
+      if (req.isNavigationRequest() && !isUrlAllowed(req.url())) {
+        console.warn(`[Playwright] Blocked unsafe navigation: ${req.url()}`);
+        return route.abort('blockedbyclient');
+      }
+      return route.continue();
+    });
 
     // Restore saved session cookies if available
     if (encryptedCookiesStr) {
@@ -166,15 +189,10 @@ async function runPlaywrightApply(
     page.on('response', async (response) => {
       const url    = response.url();
       const method = response.request().method();
-      if (
-        method === 'POST' &&
-        (url.includes('/submit') || url.includes('/apply') || url.includes('/applications'))
-      ) {
-        const status = response.status();
-        if (status >= 200 && status < 300) {
-          submissionCaptured = true;
-          console.log(`[Playwright] Submission intercepted: POST ${url} → ${status}`);
-        }
+      const status = response.status();
+      if (isSubmissionRequest({ url, method, status })) {
+        submissionCaptured = true;
+        console.log(`[Playwright] Submission intercepted: POST ${url} → ${status}`);
       }
     });
 
@@ -199,7 +217,7 @@ async function runPlaywrightApply(
     }
 
     // --- LinkedIn Easy Apply / External Redirect Handling ---
-    const liEntry = await handleLinkedinEntry(page, context, encryptedCookiesStr);
+    const liEntry = await handleLinkedinEntry(page, context, encryptedCookiesStr, assertUrl);
     if (liEntry.blocked) {
       if (onCaptchaDetected) await onCaptchaDetected(null);
       return {
@@ -214,6 +232,8 @@ async function runPlaywrightApply(
 
     // --- Dismiss Cookie Banners & Hybrid LLM Form Filling ---
     await dismissCookieBanner(activePage);
+    const captcha = await detectCaptcha(activePage);
+    if (captcha) console.log(`[Playwright] ${captcha} widget present on the page.`);
     let filledFields = [];
     let missingRequired = [];
 
@@ -243,16 +263,29 @@ async function runPlaywrightApply(
       missingRequired = res.missingRequired;
     }
 
-    if (automationMode === 'semi-auto' || missingRequired.length > 0) {
+    // In fully-auto mode, only answers traceable to the user's own data (or explicit
+    // overrides) may be submitted without a human look. LLM-chosen answers such as
+    // work authorization, consent boxes or free-text essays force a review pause.
+    const untraceable = automationMode === 'fully-auto'
+      ? findUntraceableFields(filledFields, userProfile, fieldOverrides)
+      : [];
+
+    if (automationMode === 'semi-auto' || missingRequired.length > 0 || untraceable.length > 0) {
       const screenshotFilename = `receipt_${Date.now()}_${crypto.randomUUID()}.png`;
-      const screenshotPath = path.join(SCREENSHOT_DIR, screenshotFilename);
+      const screenshotPath = path.join(screenshotDir, screenshotFilename);
       await captureFormScreenshot(activePage, screenshotPath);
       const cookies = await context.cookies();
       const encryptedResult = cookies.length ? encryptCookies(cookies) : null;
       const publicScreenshot = `/screenshots/${screenshotFilename}`;
 
       if (onSemiAutoPause) {
-        await onSemiAutoPause({ encryptedCookies: encryptedResult, screenshotPath: publicScreenshot, filledFields, missingRequired });
+        await onSemiAutoPause({
+          encryptedCookies: encryptedResult,
+          screenshotPath: publicScreenshot,
+          filledFields,
+          missingRequired,
+          needsReview: untraceable,
+        });
       }
 
       if (automationMode === 'semi-auto') {
@@ -262,40 +295,77 @@ async function runPlaywrightApply(
 
       const msg = missingRequired.length > 0
         ? `Missing required fields: ${missingRequired.join(', ')}. Open Edit Fields to complete.`
-        : 'Form filled in semi-auto mode; paused before submit for review.';
+        : untraceable.length > 0
+          ? `Paused for review: answers not taken from your profile (${untraceable.map((f) => f.label).join(', ')}). Confirm or edit them, then resume.`
+          : 'Form filled in semi-auto mode; paused before submit for review.';
 
       return {
         success: false,
         screenshotPath: publicScreenshot,
         filledFields,
         missingRequired,
+        needsReview: untraceable,
+        captcha,
         message: msg,
         requiresUserAction: true,
         encryptedCookies: encryptedResult,
       };
     }
 
-    await clickSubmitButton(activePage);
+    // Record intent BEFORE clicking so a crash after the click is never retried blindly.
+    if (onSubmitAttempt) await onSubmitAttempt();
+    const urlBefore = activePage.url();
+    const clicked = await clickSubmitButton(activePage);
 
-    // Wait briefly for async submission triggered by form filling
-    await activePage.waitForTimeout(2000);
-
-    // Capture screenshot receipt
     const screenshotFilename = `receipt_${Date.now()}_${crypto.randomUUID()}.png`;
-    const screenshotPath = path.join(SCREENSHOT_DIR, screenshotFilename);
-    await captureFormScreenshot(activePage, screenshotPath);
+    const screenshotPath = path.join(screenshotDir, screenshotFilename);
+    const publicPath = `/screenshots/${screenshotFilename}`;
 
-    // Encrypt final session cookies for potential reuse
+    if (!clicked) {
+      await captureFormScreenshot(activePage, screenshotPath);
+      return {
+        success: false,
+        screenshotPath: publicPath,
+        message: 'No submit button was found on the form; nothing was submitted.',
+        requiresUserAction: true,
+        submitAttempted: false,
+        encryptedCookies: null,
+      };
+    }
+
+    // Wait for the page to settle, then gather independent evidence.
+    await activePage.waitForLoadState('networkidle', { timeout: confirmTimeoutMs }).catch(() => {});
+    await activePage.waitForTimeout(500);
+    const bodyText = await activePage.locator('body').innerText({ timeout: 3000 }).catch(() => '');
+    const validationErrors = await activePage
+      .locator('[aria-invalid="true"], .error:visible, [role="alert"]:visible')
+      .count()
+      .catch(() => 0);
+    const verdict = decideOutcome({
+      networkConfirmed: submissionCaptured,
+      textConfirmed: hasConfirmationText(bodyText),
+      confirmationUrl: looksLikeConfirmationUrl(urlBefore, activePage.url()),
+      validationErrors,
+    });
+
+    await captureFormScreenshot(activePage, screenshotPath);
     const finalCookies    = await context.cookies();
     const encryptedResult = finalCookies.length ? encryptCookies(finalCookies) : null;
 
+    // 'unverified' is deliberately NOT a failure: the form may have gone through,
+    // so it must be reviewed by a human rather than retried automatically.
     return {
-      success: submissionCaptured,
-      screenshotPath: `/screenshots/${screenshotFilename}`,
-      message: submissionCaptured
-        ? 'Submission confirmed via network interception.'
-        : 'Reached application page — form filled but no submission POST detected.',
-      requiresUserAction: false,
+      success: verdict.outcome === 'submitted',
+      unverified: verdict.outcome === 'unverified',
+      screenshotPath: publicPath,
+      message: verdict.outcome === 'submitted'
+        ? `Submission confirmed. ${verdict.reason}`
+        : verdict.outcome === 'unverified'
+          ? `Could not verify the submission. ${verdict.reason}${captcha ? ` A ${captcha} widget is on this page, which may have blocked an automated submit.` : ''} Check the screenshot and your email before retrying.`
+          : `Not submitted. ${verdict.reason}`,
+      requiresUserAction: verdict.outcome !== 'submitted',
+      captcha,
+      submitAttempted: true,
       encryptedCookies: encryptedResult,
     };
   } catch (err) {
