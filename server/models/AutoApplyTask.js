@@ -21,4 +21,10 @@ const autoApplyTaskSchema = new mongoose.Schema({
 
 autoApplyTaskSchema.index({ user: 1, status: 1, createdAt: -1 });
 
+// At most one live task per user and job, even under concurrent requests (MongoDB 6+).
+autoApplyTaskSchema.index(
+  { user: 1, job: 1 },
+  { unique: true, partialFilterExpression: { status: { $in: ['Queued', 'Applying', 'User Action Required', 'Submitted'] } } }
+);
+
 module.exports = mongoose.model('AutoApplyTask', autoApplyTaskSchema);

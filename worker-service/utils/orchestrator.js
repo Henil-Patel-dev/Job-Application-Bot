@@ -78,6 +78,8 @@ async function processOne(task) {
   const os = require('os');
   const fs = require('fs/promises');
   let tempResumePath = null;
+  let submitAttempted = false;
+  let recordedSubmitted = false;
 
   try {
     const freshTask = await AutoApplyTask.findById(task._id).select('isCancelled').lean();
@@ -110,6 +112,7 @@ async function processOne(task) {
           const resp = isCloudinary
             ? await fetch(`${API_BASE}/resume/internal/${userId}/file`, { headers: { 'x-worker-secret': WORKER_SECRET } })
             : await fetch(resume.fileUrl);
+          if (!resp.ok) console.warn(`[Worker] Resume download returned ${resp.status}`);
           if (resp.ok) {
             tempResumePath = path.join(os.tmpdir(), `resume_${task._id}.pdf`);
             await fs.writeFile(tempResumePath, Buffer.from(await resp.arrayBuffer()));
@@ -144,13 +147,20 @@ async function processOne(task) {
         },
         {
           automationMode,
+          expectResume: Boolean(resume?.fileUrl),
           fieldOverrides: claimed.fieldOverrides || [],
           // Persist intent BEFORE the submit click so a crash afterwards is never auto-retried.
           onSubmitAttempt: async () => {
-            await AutoApplyTask.findByIdAndUpdate(task._id, {
-              $set: { submitAttemptedAt: new Date() },
-              $push: { logs: { message: 'Submit clicked; awaiting confirmation.' } },
-            });
+            // Conditional: a cancel (or anything else moving the task) wins over the click.
+            const ok = await AutoApplyTask.findOneAndUpdate(
+              { _id: task._id, status: 'Applying', isCancelled: false },
+              {
+                $set: { submitAttemptedAt: new Date() },
+                $push: { logs: { message: 'Submitting; awaiting confirmation.' } },
+              }
+            );
+            submitAttempted = Boolean(ok);
+            return submitAttempted;
           },
           onSemiAutoPause: async ({ encryptedCookies, screenshotPath, filledFields, missingRequired, needsReview }) => {
             callbackFired = true;
@@ -197,10 +207,12 @@ async function processOne(task) {
     }
 
     const latest = await AutoApplyTask.findById(task._id).select('isCancelled').lean();
-    const cancelledMidRun = Boolean(latest?.isCancelled);
+    // A confirmed submission is a fact: a late cancel cannot unsend it.
+    const cancelledMidRun = Boolean(latest?.isCancelled) && !result.success;
     const finalStatus = cancelledMidRun ? 'Failed' : (result.success ? 'Submitted' : 'Failed');
     const finalMsg = cancelledMidRun ? 'Cancelled by user during execution.' : result.message;
 
+    recordedSubmitted = finalStatus === 'Submitted';
     await AutoApplyTask.findByIdAndUpdate(task._id, {
       $set: {
         status: finalStatus,
@@ -232,11 +244,16 @@ async function processOne(task) {
     console.log(`[Worker] Task ${task._id} finished: ${finalStatus}.`);
   } catch (err) {
     console.error(`[Worker] Task ${task._id} error:`, err.message);
+    // After a submit click the application may exist: never downgrade to 'Failed'.
+    const status = recordedSubmitted ? 'Submitted' : submitAttempted ? 'User Action Required' : 'Failed';
+    const message = submitAttempted && !recordedSubmitted
+      ? `Worker error after submit (${err.message}). Check your email before retrying.`
+      : `Worker error: ${err.message}`;
     await AutoApplyTask.findByIdAndUpdate(task._id, {
-      $set: { status: 'Failed' },
-      $push: { logs: { message: `Worker error: ${err.message}` } }
+      $set: { status },
+      $push: { logs: { message } }
     }).catch(() => {});
-    await notifyAPI(userId, task._id, 'Failed', `Worker error: ${err.message}`);
+    await notifyAPI(userId, task._id, status, message);
   } finally {
     if (tempResumePath) await fs.unlink(tempResumePath).catch(() => {});
   }

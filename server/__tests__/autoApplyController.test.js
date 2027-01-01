@@ -73,7 +73,7 @@ describe('enqueueTask', () => {
     const res = mockRes();
     await enqueueTask(req(), res);
     expect(AutoApplyTask.findOne).toHaveBeenCalledWith(
-      expect.objectContaining({ status: { $in: ['Queued', 'Applying', 'User Action Required', 'Submitted'] } })
+      expect.objectContaining({ $or: [{ status: { $in: ['Queued', 'Applying', 'User Action Required', 'Submitted'] } }, { submitAttemptedAt: { $ne: null } }] })
     );
     expect(res.status).toHaveBeenCalledWith(201);
   });

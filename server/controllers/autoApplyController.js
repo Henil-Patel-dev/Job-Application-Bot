@@ -70,7 +70,10 @@ exports.enqueueTask = async (req, res) => {
     const existing = await AutoApplyTask.findOne({
       user: req.user.id,
       job: jobId,
-      status: { $in: ['Queued', 'Applying', 'User Action Required', 'Submitted'] },
+      $or: [
+        { status: { $in: ['Queued', 'Applying', 'User Action Required', 'Submitted'] } },
+        { submitAttemptedAt: { $ne: null } }, // may already have been sent
+      ],
     }).select('_id status');
     if (existing) {
       return res.status(409).json({
@@ -87,6 +90,9 @@ exports.enqueueTask = async (req, res) => {
     });
     res.status(201).json(task);
   } catch (err) {
+    if (err?.code === 11000) {
+      return res.status(409).json({ message: 'An auto-apply task for this job already exists.' });
+    }
     console.error("Enqueue Task Error:", err);
     res.status(500).json({ message: 'Server error' });
   }

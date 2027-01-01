@@ -18,7 +18,13 @@ async function executeAutoApply(userId) {
   // Find jobs not yet applied to or already in an active AutoApplyTask
   const [existingApps, activeTasks] = await Promise.all([
     Application.find({ user: userId }).select('job').lean(),
-    AutoApplyTask.find({ user: userId, status: { $in: ['Queued', 'Applying', 'User Action Required'] } }).select('job').lean(),
+    AutoApplyTask.find({
+      user: userId,
+      $or: [
+        { status: { $in: ['Queued', 'Applying', 'User Action Required', 'Submitted'] } },
+        { submitAttemptedAt: { $ne: null } },
+      ],
+    }).select('job').lean(),
   ]);
   const excludedJobIds = [
     ...existingApps.map(a => a.job),
@@ -47,12 +53,18 @@ async function executeAutoApply(userId) {
       if (outcome.status !== 'fulfilled') continue;
       const { job, score } = outcome.value;
       if (score >= minMatchScore) {
-        const task = await AutoApplyTask.create({
-          user: userId,
-          job: job._id,
-          status: 'Queued',
-          logs: [{ message: 'Task enqueued by auto-apply scheduler.' }]
-        });
+        let task;
+        try {
+          task = await AutoApplyTask.create({
+            user: userId,
+            job: job._id,
+            status: 'Queued',
+            logs: [{ message: 'Task enqueued by auto-apply scheduler.' }]
+          });
+        } catch (err) {
+          if (err?.code === 11000) continue; // another run queued it first
+          throw err;
+        }
         notifyUser(userId, {
           type: 'task_created',
           taskId: String(task._id),

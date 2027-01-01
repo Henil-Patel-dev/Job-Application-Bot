@@ -81,6 +81,11 @@ beforeAll(async () => {
       return;
     }
     if (req.url === '/thanks') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<html><body><h1>Thank you for applying!</h1></body></html>'); }
+    if (req.url === '/preamble') {
+      // Says "thank you for your interest" before anything is submitted; the button does nothing.
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      return res.end(formPage().replace('<main>', '<main><p>Thank you for your interest in Acme! Application received by thousands.</p>').replace('type="submit"', 'type="submit" onclick="event.preventDefault()"'));
+    }
     if (req.url === '/greenhouse') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end(GH_PAGE); }
     if (req.url === '/jobs') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<html><body>Jobs list</body></html>'); }
     if (req.url === '/nobutton') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end(formPage({ submitButton: false })); }
@@ -105,7 +110,7 @@ beforeAll(() => {
   fs.writeFileSync(resume, '%PDF-1.4 test');
 });
 
-const run = (url, extra = {}) => runPlaywrightApply(url, PROFILE, resume, null, null, {
+const run = (url, extra = {}, cv = resume) => runPlaywrightApply(url, PROFILE, cv, null, null, {
   assertUrl: async () => {},
   isUrlAllowed: () => true,
   screenshotDir: tmp,
@@ -193,6 +198,35 @@ describe('runPlaywrightApply (fixture employer site)', () => {
     expect(hits).toContain('GET /cookie?c=deny');
     expect(hits).not.toContain('GET /cookie?c=accept');
     expect(res.captcha).toBe('recaptcha');
+  });
+
+  test('confirmation-like text already on the page is not proof of submission', async () => {
+    const res = await run(`${base}/preamble`, { automationMode: 'fully-auto' });
+    expect(res.success).toBe(false);
+    expect(res.unverified).toBe(true);
+  });
+
+  test('a crash after the submit click is reported as unverified, never as a plain failure', async () => {
+    // The receipt filename is generated right after the click: make that step blow up.
+    const spy = jest.spyOn(require('crypto'), 'randomUUID').mockImplementationOnce(() => { throw new Error('boom'); });
+    const res = await run(`${base}/form`, { automationMode: 'fully-auto' });
+    spy.mockRestore();
+    expect(res.submitAttempted).toBe(true);
+    expect(res.requiresUserAction).toBe(true);
+    expect(res.unverified).toBe(true);
+  });
+
+  test('a cancel that arrives before the click stops the submit', async () => {
+    const res = await run(`${base}/form`, { automationMode: 'fully-auto', onSubmitAttempt: async () => false });
+    expect(res.submitAttempted).toBe(false);
+    expect(res.message).toMatch(/cancel/i);
+    expect(hits.some((h) => h.startsWith('POST'))).toBe(false);
+  });
+
+  test('a resume that should be attached but is unavailable pauses instead of submitting', async () => {
+    const res = await run(`${base}/form`, { automationMode: 'fully-auto', expectResume: true }, null);
+    expect(res.requiresUserAction).toBe(true);
+    expect(hits.some((h) => h.startsWith('POST'))).toBe(false);
   });
 
   test('the default URL guard refuses a loopback target', async () => {

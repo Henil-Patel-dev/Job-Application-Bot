@@ -18,7 +18,7 @@ const ANALYTICS_HOSTS = [
 const SUBMISSION_PATH = /(^|\/)(submit|apply|applications?)(\/|$)/i;
 
 const CONFIRMATION_PATTERNS = [
-  /thank you for (applying|your application|your interest)/i,
+  /thank you for (applying|your application)/i,
   /application (has been |was )?(successfully )?(submitted|received|sent)/i,
   /we(?:'|’)?ve received your application/i,
   /we have received your application/i,
@@ -56,9 +56,13 @@ function looksLikeConfirmationUrl(before, after) {
   }
 }
 
-function hasConfirmationText(text) {
+// `before` is the page text prior to submitting: only confirmation wording that
+// APPEARED afterwards counts, so marketing copy on the job page proves nothing.
+function hasConfirmationText(text, before = '') {
   const t = String(text || '');
-  return CONFIRMATION_PATTERNS.some((re) => re.test(t));
+  const b = String(before || '');
+  const count = (s, re) => (s.match(new RegExp(re.source, 'gi')) || []).length;
+  return CONFIRMATION_PATTERNS.some((re) => count(t, re) > count(b, re));
 }
 
 /**
@@ -69,6 +73,9 @@ function hasConfirmationText(text) {
  *  - anything else              -> 'unverified' (do NOT retry blindly)
  */
 function decideOutcome({ networkConfirmed, textConfirmed, confirmationUrl, validationErrors = 0 }) {
+  if (validationErrors > 0 && textConfirmed) {
+    return { outcome: 'unverified', reason: 'The page shows both a confirmation and an error.' };
+  }
   if (validationErrors > 0) {
     return { outcome: 'not-submitted', reason: `${validationErrors} validation error(s) remained on the form.` };
   }
@@ -105,7 +112,6 @@ function findUntraceableFields(filledFields = [], userProfile = {}, fieldOverrid
   );
   const skills = new Set((userProfile.skills || []).map(norm).filter(Boolean));
   const summary = norm(userProfile.summary);
-  const overrideValues = new Set((fieldOverrides || []).map((o) => norm(o && o.value)).filter(Boolean));
   const overrideLabels = new Set((fieldOverrides || []).map((o) => norm(o && o.label)).filter(Boolean));
 
   const bad = [];
@@ -113,7 +119,7 @@ function findUntraceableFields(filledFields = [], userProfile = {}, fieldOverrid
     const val = norm(f && f.value);
     if (!val) continue;
     if (f.fieldType === 'file') continue; // resume upload marker
-    if (overrideLabels.has(norm(f.label)) || overrideValues.has(val)) continue;
+    if (overrideLabels.has(norm(f.label))) continue;
     if (scalars.has(val) || skills.has(val)) continue;
     if (summary && val.length >= 20 && summary.includes(val)) continue;
     bad.push({ label: f.label, value: f.value });

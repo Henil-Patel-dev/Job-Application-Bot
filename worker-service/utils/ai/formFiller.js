@@ -100,7 +100,11 @@ Rules:
 
   for (const model of [FLASH_MODEL, FALLBACK_MODEL]) {
     try {
-      const response = await ai.models.generateContent({ model, contents: prompt });
+      let timer;
+      const response = await Promise.race([
+        ai.models.generateContent({ model, contents: prompt }),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('model call timed out')), 60000); }),
+      ]).finally(() => clearTimeout(timer));
       let text = (response.text || '{}').replace(/^```json\s*/m, '').replace(/```\s*$/m, '').trim();
       const parsed = JSON.parse(text);
       const fillMap = {};
@@ -160,6 +164,12 @@ async function fillFormFields(page, fieldMapping) {
       // Checkbox / radio group addressed by its legend (e.g. "How did you hear about us?")
       const group = scope.locator('fieldset, [role="group"], [role="radiogroup"]').filter({ has: page.locator('legend, [class*="label"]', { hasText: label }) }).filter({ has: page.locator('input[type="checkbox"], input[type="radio"]') }).first();
       if ((await group.count()) > 0) {
+        // A lone consent box answered "true"/"yes" has no option of that name: tick it.
+        const boxes = group.locator('input[type="checkbox"]');
+        if (/^(true|yes|1|on)$/i.test(String(value)) && (await boxes.count()) === 1) {
+          await boxes.first().check({ timeout: 2000 }).catch(() => {});
+          continue;
+        }
         const wanted = String(value).split(/\s*,\s*/).filter(Boolean);
         for (const opt of wanted) {
           const box = group.getByLabel(opt, { exact: false }).first();
@@ -170,6 +180,17 @@ async function fillFormFields(page, fieldMapping) {
 
       // Exact label first (so "Phone" never resolves to "Phone country"), then substring.
       const ctl = 'input, select, textarea, [role="combobox"]';
+      // "Acknowledge (2)" is our own disambiguation of the second field with that label.
+      const dup = /^(.*) \((\d+)\)$/.exec(label);
+      if (dup) {
+        const nth = scope.getByLabel(dup[1], { exact: false }).and(page.locator(ctl)).nth(Number(dup[2]) - 1);
+        if ((await nth.count()) > 0) {
+          const t = await nth.getAttribute('type');
+          if (t === 'checkbox' || t === 'radio') { if (/^(true|yes|1|on)$/i.test(String(value))) await nth.check({ timeout: 2000 }); }
+          else await nth.fill(String(value), { timeout: 3000 });
+        }
+        continue;
+      }
       const el = (await firstVisible(scope.getByLabel(label, { exact: true }).and(page.locator(ctl))))
         || (await firstVisible(scope.getByLabel(label, { exact: false }).and(page.locator(ctl))));
       if (!el) continue;
@@ -275,31 +296,29 @@ async function fillForm(page, userProfile, resumeLocalPath = null, fieldOverride
 }
 
 /**
- * Clicks the form's submit control. Prefers a real submit button INSIDE the
- * application form so a page-level "Apply now" link or nav item is never clicked by
- * mistake. Returns true only if a control was clicked.
+ * Clicks the form's submit control, once. Only controls inside the application
+ * form (or the Easy Apply modal) are considered, never a page-wide button.
+ * Returns true as soon as a click was ATTEMPTED: a click that throws may still
+ * have been delivered, so no second control is ever tried.
  */
 async function clickSubmitButton(page) {
-  const marked = page.locator(ROOT_SELECTOR);
-  const roots = [];
-  if ((await marked.count().catch(() => 0)) > 0) roots.push(marked.first());
-  roots.push(page);
-
+  const roots = [page.locator(`${ROOT_SELECTOR}:not(body)`), page.locator('.jobs-easy-apply-modal')];
   for (const root of roots) {
+    if ((await root.count().catch(() => 0)) === 0) continue;
     const candidates = [
-      root.locator('button[type="submit"], input[type="submit"]'),
-      root.getByRole('button', { name: /^(submit( application)?|send application|apply)$/i }),
+      root.first().locator('button[type="submit"], input[type="submit"]'),
+      root.first().getByRole('button', { name: /^(submit( application)?|send application|apply)$/i }),
     ];
     for (const loc of candidates) {
-      try {
-        const btn = loc.first();
-        if ((await loc.count()) > 0 && (await btn.isVisible()) && (await btn.isEnabled())) {
-          await btn.click({ timeout: 3000 });
-          return true;
-        }
-      } catch {
-        // Try next candidate
-      }
+      const btn = loc.first();
+      const usable = (await loc.count().catch(() => 0)) > 0
+        && (await btn.isVisible().catch(() => false))
+        && (await btn.isEnabled().catch(() => false));
+      if (!usable) continue;
+      await btn.click({ timeout: 3000 }).catch((err) => {
+        console.warn('[FormFiller] Submit click raised (it may still have gone through):', err.message.split('\n')[0]);
+      });
+      return true;
     }
   }
   return false;
