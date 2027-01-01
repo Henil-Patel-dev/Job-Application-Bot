@@ -4,6 +4,8 @@ import { FloppyDisk, Play, Spinner, Link as LinkIcon, CheckCircle, Copy, RocketL
 import { getMyProfile, updateMyProfile } from "../services/userService";
 import { getAutoApplyQueue, runAutoApply, enqueueAutoApplyTask, getAutoApplyTasks, cancelAutoApplyTask, resumeAutoApplyTask } from "../services/applicationService";
 import { Link } from "react-router-dom";
+import SavedAnswers from "../components/SavedAnswers";
+import { changedAnswers } from "../utils/answers";
 
 // A task that already clicked submit may have gone through; the API asks for explicit
 // confirmation before re-queuing it so a retry cannot silently create a duplicate.
@@ -50,6 +52,8 @@ export default function AutoApply() {
   const [pollUntil, setPollUntil] = useState(0);
   const [editingTaskId, setEditingTaskId] = useState(null);
   const [editFields, setEditFields] = useState([]);
+  const [answers, setAnswers] = useState([]);
+  const [remember, setRemember] = useState(true);
   const [newField, setNewField] = useState({ label: '', value: '' });
   const [resumingTaskId, setResumingTaskId] = useState(null);
   const autoOpenedRef = useRef(new Set());
@@ -63,6 +67,7 @@ export default function AutoApply() {
         setUserData(data);
         setTasks(tasksData);
         if (data.autoApply) {
+          setAnswers(data.autoApply.answers ?? []);
           setActive(data.autoApply.active ?? false);
           setMode(data.autoApply.mode ?? "semi-auto");
           setMaxPerDay(data.autoApply.maxPerDay ?? 20);
@@ -263,7 +268,12 @@ export default function AutoApply() {
       if (newField.label.trim()) {
         combined.push({ label: newField.label.trim(), value: newField.value });
       }
-      await resumeWithConfirm(taskId, { fieldOverrides: combined, modeOverride });
+      const original = tasks.find((t) => t._id === taskId)?.filledFields;
+      const toRemember = remember ? changedAnswers(original, combined) : [];
+      await resumeWithConfirm(taskId, { fieldOverrides: combined, modeOverride, remember: toRemember });
+      if (toRemember.length) {
+        getMyProfile().then((u) => setAnswers(u.autoApply?.answers ?? [])).catch(() => {});
+      }
       setEditingTaskId(null);
       setTasks(prev => prev.map(t => (
         t._id === taskId
@@ -423,6 +433,8 @@ export default function AutoApply() {
         </div>
       </div>
       
+      <SavedAnswers answers={answers} onChange={setAnswers} />
+
       {/* TASK STATUS PANEL */}
       {tasks.length > 0 && (
         <div className="mt-8">
@@ -628,6 +640,10 @@ export default function AutoApply() {
                           + Add Field
                         </button>
                       </div>
+                      <label className="flex items-center gap-2 text-xs text-slate-600">
+                        <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+                        Remember my edits for the same questions next time
+                      </label>
                       <div className="flex flex-wrap gap-2 pt-2">
                         <button
                           disabled={resumingTaskId === task._id}

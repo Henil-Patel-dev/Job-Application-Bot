@@ -1,6 +1,7 @@
 const User = require('../models/User');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const { cleanAnswers } = require('../utils/answers');
 
 const COOKIE_OPTIONS = {
   httpOnly: true,
@@ -117,6 +118,7 @@ exports.updateMe = async (req, res) => {
         const score = Number(autoApply.minMatchScore);
         if (Number.isFinite(score)) update['autoApply.minMatchScore'] = Math.min(100, Math.max(0, Math.round(score)));
       }
+      if (Array.isArray(autoApply.answers)) update['autoApply.answers'] = cleanAnswers(autoApply.answers);
       if (autoApply.maxPerDay !== undefined) {
         const max = Number(autoApply.maxPerDay);
         if (Number.isFinite(max)) update['autoApply.maxPerDay'] = Math.min(50, Math.max(1, Math.round(max)));

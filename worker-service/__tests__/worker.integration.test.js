@@ -33,6 +33,7 @@ beforeAll(async () => {
     }
     if (req.url === '/cv.pdf') return res.end('%PDF-1.4 test');
     res.writeHead(200, { 'Content-Type': 'text/html' });
+    if (req.url === '/question') return res.end(FORM.replace('<button', '<label for="q">Notice period *</label><input id="q" name="q" required><button'));
     return res.end(req.url === '/thanks' ? '<h1>Thank you for applying!</h1>' : FORM);
   });
   await new Promise((r) => site.listen(0, '127.0.0.1', r));
@@ -116,4 +117,14 @@ test('a crashed run that already clicked submit is handed to the user, not retri
   await orchestrator.processPendingApplications();
   expect((await models.Task.findById(tasks[0]._id)).status).toBe('User Action Required');
   expect(posts).toBe(0);
+});
+
+test('a saved answer fills the matching question and counts as the user\'s own', async () => {
+  const { user, tasks } = await seed();
+  await models.User.findByIdAndUpdate(user._id, { $set: { 'autoApply.answers': [{ question: 'Notice period', answer: '30 days' }] } });
+  await models.Job.updateMany({}, { sourceUrl: `${base}/question` });
+  await orchestrator.processPendingApplications();
+  const task = await models.Task.findById(tasks[0]._id).lean();
+  expect(task.status).toBe('Submitted');
+  expect(posts).toBe(1);
 });
