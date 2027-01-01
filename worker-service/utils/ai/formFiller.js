@@ -163,7 +163,7 @@ async function fillFormFields(page, fieldMapping) {
     if (!value) continue;
     try {
       // Checkbox / radio group addressed by its legend (e.g. "How did you hear about us?")
-      const group = scope.locator('fieldset, [role="group"], [role="radiogroup"]').filter({ has: page.locator('legend, [class*="label"]', { hasText: label }) }).filter({ has: page.locator('input[type="checkbox"], input[type="radio"]') }).first();
+      const group = scope.locator('fieldset, [role="group"], [role="radiogroup"], .application-question').filter({ has: page.locator('legend, [class*="label"]', { hasText: label }) }).filter({ has: page.locator('input[type="checkbox"], input[type="radio"]') }).first();
       if ((await group.count()) > 0) {
         // A lone consent box answered "true"/"yes" has no option of that name: tick it.
         const boxes = group.locator('input[type="checkbox"]');
@@ -207,7 +207,6 @@ async function fillFormFields(page, fieldMapping) {
       } else if (info.role === 'combobox' || /select__input/.test(info.cls)) {
         await el.click({ timeout: 2000 });
         await el.fill(String(value), { timeout: 3000 });
-        await page.waitForTimeout(400);
         await chooseComboboxOption(page, el, value);
       } else if (info.type === 'checkbox') {
         if (/^(true|yes|1|on)$/i.test(String(value))) await el.check({ timeout: 2000 });

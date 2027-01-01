@@ -104,7 +104,9 @@ async function extractFields(page, resumeUploaded = false) {
       };
 
       const comboValue = (el) => {
-        const ctl = el.closest('[class*="control"], [class*="select"]') || el.parentElement;
+        // Start above the input: its own class ("select__input") would otherwise match.
+        const up = el.parentElement;
+        const ctl = up && (up.closest('[class*="control"], [class*="select-shell"]') || up.closest('[class*="select"]') || up);
         const single = ctl && ctl.querySelector('[class*="single-value"], [class*="multi-value"]');
         if (single) return clean(single.innerText);
         return String(el.value || '').trim();
@@ -112,7 +114,8 @@ async function extractFields(page, resumeUploaded = false) {
 
       const groupLabel = (el) => {
         const fs = el.closest('fieldset, [role="group"], [role="radiogroup"]');
-        const q = el.closest('.application-question, li');
+        // Lever puts one <li> per option, so the question wrapper must win over "li".
+        const q = el.closest('.application-question') || el.closest('li');
         const lg = (fs && fs.querySelector('legend, [class*="label"]')) || (q && q.querySelector('.application-label, [class*="label"]'));
         if (lg && lg.innerText.trim()) return { text: clean(lg.innerText), raw: lg.innerText, fsReq: !!fs && fs.getAttribute('aria-required') === 'true' };
         return null;
@@ -241,13 +244,22 @@ async function detectCaptcha(page) {
 async function chooseComboboxOption(page, input, value) {
   const want = String(value).trim().toLowerCase();
   const options = page.locator('[role="option"]:visible');
-  const count = await options.count();
-  const texts = [];
-  for (let i = 0; i < count && i < 60; i += 1) texts.push((await options.nth(i).innerText().catch(() => '')).trim());
-  const norm = (t) => t.toLowerCase();
-  let idx = texts.findIndex((t) => norm(t) === want);
-  if (idx < 0) idx = texts.findIndex((t) => norm(t).startsWith(want));
-  if (idx < 0) idx = texts.findIndex((t) => norm(t).includes(want));
+  // Value matched on whole words: "no" must not select "Not sure".
+  const asWord = new RegExp(`(^|[^\\p{L}\\p{N}])${want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'iu');
+  const deadline = Date.now() + 3000;
+  let texts = [];
+  let idx = -1;
+  // Remote suggestion lists (places, schools) can take a second or more to arrive.
+  for (;;) {
+    texts = (await options.allInnerTexts().catch(() => [])).slice(0, 60).map((t) => t.trim());
+    idx = texts.findIndex((t) => t.toLowerCase() === want);
+    if (idx < 0) {
+      const hits = texts.map((t, i) => (asWord.test(t) ? i : -1)).filter((i) => i >= 0);
+      if (hits.length === 1) [idx] = hits; // several candidates: the user decides, not us
+    }
+    if (idx >= 0 || Date.now() > deadline) break;
+    await page.waitForTimeout(200);
+  }
   if (idx < 0) {
     await input.press('Escape').catch(() => {});
     await input.fill('').catch(() => {});
