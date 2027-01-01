@@ -3,6 +3,9 @@ require('../models/User');
 const Application = require('../models/Application');
 const Resume = require('../models/Resume');
 const { runPlaywrightApply } = require('./playwrightRunner');
+const { preflight } = require('./preflight');
+
+const DAILY_CAP = process.env.MAX_AUTO_SUBMITS_PER_DAY || '20';
 
 const API_BASE = process.env.MAIN_API_URL || 'http://localhost:5001/api';
 const WORKER_SECRET = process.env.WORKER_SECRET || '';
@@ -34,6 +37,29 @@ async function processOne(task) {
 
   const userId = task.user._id || task.user;
   const AutoApplyTask = require('../models/AutoApplyTask');
+
+  // Cheap checks first: never launch a browser for a duplicate or over-cap task.
+  const pre = await preflight({
+    userId,
+    jobId: task.job._id,
+    automationMode: task.modeOverride || task.user?.autoApply?.mode || 'semi-auto',
+    Application,
+    // The user's own UI limit, bounded by the operator's hard ceiling. Either being
+    // invalid makes the cap NaN, which preflight treats as "reached" (fail closed).
+    dailyCap: Math.min(Number(task.user?.autoApply?.maxPerDay ?? 20), Number(DAILY_CAP)),
+  });
+  if (pre.action === 'defer') {
+    console.log(`[Worker] Task ${task._id} deferred: ${pre.message}`);
+    return;
+  }
+  if (pre.action === 'skip-duplicate') {
+    await AutoApplyTask.findOneAndUpdate(
+      { _id: task._id, status: 'Queued' },
+      { $set: { status: 'Failed' }, $push: { logs: { message: pre.message } } }
+    );
+    await notifyAPI(userId, task._id, 'Failed', pre.message);
+    return;
+  }
 
   // Atomically claim task so overlapping cron ticks cannot double-process
   const claimed = await AutoApplyTask.findOneAndUpdate(
@@ -97,6 +123,7 @@ async function processOne(task) {
       }
     }
 
+    let callbackFired = false;
     let result = { success: false, screenshotPath: null, message: 'No URL provided for job.' };
     if (jobUrl) {
       const initialCookies = claimed.encryptedCookies || task.user?.connections?.linkedin?.encryptedCookies || null;
@@ -107,6 +134,7 @@ async function processOne(task) {
         resumeLocalPath,
         initialCookies,
         async (encCookies) => {
+          callbackFired = true;
           const update = {
             $set: { status: 'User Action Required', ...(encCookies ? { encryptedCookies: encCookies } : {}) },
             $push: { logs: { message: 'Captcha/login wall detected. Waiting for user.' } }
@@ -117,10 +145,20 @@ async function processOne(task) {
         {
           automationMode,
           fieldOverrides: claimed.fieldOverrides || [],
-          onSemiAutoPause: async ({ encryptedCookies, screenshotPath, filledFields, missingRequired }) => {
+          // Persist intent BEFORE the submit click so a crash afterwards is never auto-retried.
+          onSubmitAttempt: async () => {
+            await AutoApplyTask.findByIdAndUpdate(task._id, {
+              $set: { submitAttemptedAt: new Date() },
+              $push: { logs: { message: 'Submit clicked; awaiting confirmation.' } },
+            });
+          },
+          onSemiAutoPause: async ({ encryptedCookies, screenshotPath, filledFields, missingRequired, needsReview }) => {
+            callbackFired = true;
             const msg = missingRequired?.length
               ? `Missing required fields: ${missingRequired.join(', ')}. Open Edit Fields to complete.`
-              : 'Form filled in semi-auto mode; paused before submit for review.';
+              : needsReview?.length
+                ? `Paused for review: answers not taken from your profile (${needsReview.map((f) => f.label).join(', ')}).`
+                : 'Form filled in semi-auto mode; paused before submit for review.';
             await AutoApplyTask.findByIdAndUpdate(task._id, {
               $set: {
                 status: 'User Action Required',
@@ -139,7 +177,24 @@ async function processOne(task) {
       );
     }
 
-    if (result.requiresUserAction) return;
+    if (result.requiresUserAction && callbackFired) return; // status already written by a callback
+
+    if (result.requiresUserAction) {
+      // Unverified submit / no submit button / not submitted: a human must look. NOT 'Failed'
+      // (the form may have gone through) and NOT left as 'Applying' (the sweeper would retry it).
+      await AutoApplyTask.findByIdAndUpdate(task._id, {
+        $set: {
+          status: 'User Action Required',
+          ...(result.encryptedCookies ? { encryptedCookies: result.encryptedCookies } : {}),
+          ...(result.screenshotPath ? { screenshotUrl: result.screenshotPath } : {}),
+        },
+        $push: { logs: { message: result.message } },
+      });
+      await notifyAPI(userId, task._id, 'User Action Required', result.message, {
+        ...(result.screenshotPath ? { screenshotUrl: result.screenshotPath } : {}),
+      });
+      return;
+    }
 
     const latest = await AutoApplyTask.findById(task._id).select('isCancelled').lean();
     const cancelledMidRun = Boolean(latest?.isCancelled);

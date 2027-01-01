@@ -13,7 +13,13 @@ const { GoogleGenAI } = require('@google/genai');
 const path = require('path');
 const fs = require('fs');
 
-const ai = new GoogleGenAI({});
+let aiClient = null;
+function getAI() {
+  // No key => skip the LLM entirely; the deterministic mapping still fills core fields.
+  if (!process.env.GEMINI_API_KEY && !process.env.GOOGLE_API_KEY) return null;
+  if (!aiClient) aiClient = new GoogleGenAI({});
+  return aiClient;
+}
 
 const FLASH_MODEL = 'gemini-3-flash-preview';
 const FALLBACK_MODEL = 'gemini-2.5-flash';
@@ -80,6 +86,12 @@ Rules:
 - Include fields you can fill from the user profile.
 - ALSO include ALL required fields you CANNOT fill from the profile (set "value": "", "required": true, and include "options" if visible in the tree).
 - Skip file upload fields. Output ONLY valid JSON.`;
+
+  const ai = getAI();
+  if (!ai) {
+    console.warn('[FormFiller] No Gemini API key configured; using deterministic mapping only.');
+    return { fillMap: {}, detectedRequired: [] };
+  }
 
   for (const model of [FLASH_MODEL, FALLBACK_MODEL]) {
     try {
@@ -327,19 +339,34 @@ async function fillForm(page, userProfile, resumeLocalPath = null, fieldOverride
   return { filledFields, missingRequired };
 }
 
+/**
+ * Clicks the form's submit control. Prefers a real submit button INSIDE the
+ * application form/dialog so a page-level "Apply now" link or nav item is never
+ * clicked by mistake. Returns true only if a control was clicked.
+ */
 async function clickSubmitButton(page) {
-  const candidates = [
-    page.locator('button[type="submit"], input[type="submit"]'),
-    page.getByRole('button', { name: /submit application|submit|apply now/i }),
-  ];
-  for (const loc of candidates) {
-    try {
-      if ((await loc.count()) > 0 && (await loc.first().isVisible())) {
-        await loc.first().click({ timeout: 3000 });
-        return true;
+  const scope = page
+    .locator('[role="dialog"] form, .jobs-easy-apply-modal, [role="dialog"], #application_form, #app form, form:has(input[type="file"]), form:has(input[type="email"])')
+    .first();
+  const roots = [];
+  if ((await scope.count().catch(() => 0)) > 0) roots.push(scope);
+  roots.push(page);
+
+  for (const root of roots) {
+    const candidates = [
+      root.locator('button[type="submit"], input[type="submit"]'),
+      root.getByRole('button', { name: /^(submit( application)?|send application|apply)$/i }),
+    ];
+    for (const loc of candidates) {
+      try {
+        const btn = loc.first();
+        if ((await loc.count()) > 0 && (await btn.isVisible()) && (await btn.isEnabled())) {
+          await btn.click({ timeout: 3000 });
+          return true;
+        }
+      } catch {
+        // Try next candidate
       }
-    } catch {
-      // Try next candidate
     }
   }
   return false;

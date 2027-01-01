@@ -113,29 +113,7 @@ app.get('/health', (_req, res) => {
   res.json({ status: 'ok', lastScrapedAt });
 });
 
-// ATS Testing endpoint (isolated from cron loop)
 app.use(express.json());
-app.post('/api/test-ats-apply', async (req, res) => {
-  const secret = req.headers['x-worker-secret'];
-  if (!secret || secret !== process.env.WORKER_SECRET) {
-    return res.status(403).json({ error: 'Forbidden' });
-  }
-  const { url, userProfile, job } = req.body;
-  if (!url) return res.status(400).json({ error: 'url is required' });
-
-  const atsRegistry = require('./utils/ats/index');
-  const adapter = atsRegistry.getAdapterForUrl(url);
-  if (!adapter) {
-    return res.status(404).json({ error: 'No ATS adapter found for this URL', fallback: 'playwright' });
-  }
-
-  try {
-    const result = await adapter.apply(job || { id: 'test-job' }, userProfile || { name: 'Test User', email: 'test@example.com' });
-    res.json(result);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
 
 // ─── Bootstrap ────────────────────────────────────────────────────────────────
 async function start() {

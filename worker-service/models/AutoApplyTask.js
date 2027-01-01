@@ -15,6 +15,8 @@ const autoApplyTaskSchema = new mongoose.Schema({
   fieldOverrides: [{ _id: false, label: String, value: String }],
   modeOverride: { type: String, enum: ['semi-auto', 'fully-auto', null], default: null },
   isCancelled: { type: Boolean, default: false },
+  // Set right before the submit click. A task with this set must never be re-queued automatically.
+  submitAttemptedAt: { type: Date, default: null },
 }, { timestamps: true });
 
 module.exports = mongoose.model('AutoApplyTask', autoApplyTaskSchema);
