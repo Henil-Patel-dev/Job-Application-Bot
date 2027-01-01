@@ -155,6 +155,12 @@ async function firstVisible(locator, limit = 6) {
  * really filled is decided afterwards by reading the page back (see fillForm), never
  * by this function's own optimism.
  */
+/** Matches the whole of a label or option, ignoring case, spacing and required markers. */
+function wholeText(value) {
+  const escaped = String(value).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+  return new RegExp(`^\\s*${escaped}\\s*[*✱]*\\s*$`, 'i');
+}
+
 async function fillFormFields(page, fieldMapping) {
   const root = page.locator(ROOT_SELECTOR);
   const scope = (await root.count()) > 0 ? root.first() : page;
@@ -162,8 +168,11 @@ async function fillFormFields(page, fieldMapping) {
   for (const [label, value] of Object.entries(fieldMapping)) {
     if (!value) continue;
     try {
-      // Checkbox / radio group addressed by its legend (e.g. "How did you hear about us?")
-      const group = scope.locator('fieldset, [role="group"], [role="radiogroup"], .application-question').filter({ has: page.locator('legend, [class*="label"]', { hasText: label }) }).filter({ has: page.locator('input[type="checkbox"], input[type="radio"]') }).first();
+      // Checkbox / radio group addressed by its question (e.g. "How did you hear about us?").
+      // The question must match exactly: "Location" is not "Will you relocate to this location?".
+      const group = scope.locator('fieldset, [role="group"], [role="radiogroup"], .application-question')
+        .filter({ has: page.locator('legend, [class*="label"]', { hasText: wholeText(label) }) })
+        .filter({ has: page.locator('input[type="checkbox"], input[type="radio"]') }).first();
       if ((await group.count()) > 0) {
         // A lone consent box answered "true"/"yes" has no option of that name: tick it.
         const boxes = group.locator('input[type="checkbox"]');
@@ -171,10 +180,12 @@ async function fillFormFields(page, fieldMapping) {
           await boxes.first().check({ timeout: 2000 }).catch(() => {});
           continue;
         }
-        const wanted = String(value).split(/\s*,\s*/).filter(Boolean);
+        // Options by exact name only: "No" must never tick "Yes, now or in the future".
+        const whole = group.getByLabel(wholeText(value));
+        const wanted = (await whole.count()) === 1 ? [String(value)] : String(value).split(/\s*,\s*/).filter(Boolean);
         for (const opt of wanted) {
-          const box = group.getByLabel(opt, { exact: false }).first();
-          if ((await box.count()) > 0) await box.check({ timeout: 2000 }).catch(() => {});
+          const box = group.getByLabel(wholeText(opt));
+          if ((await box.count()) === 1) await box.check({ timeout: 2000 }).catch(() => {});
         }
         continue;
       }
@@ -211,7 +222,7 @@ async function fillFormFields(page, fieldMapping) {
       } else if (info.type === 'checkbox') {
         if (/^(true|yes|1|on)$/i.test(String(value))) await el.check({ timeout: 2000 });
       } else if (info.type === 'radio') {
-        const radio = scope.getByRole('radio', { name: String(value), exact: false }).first();
+        const radio = scope.getByRole('radio', { name: wholeText(value) }).first();
         if ((await radio.count()) > 0) await radio.check({ timeout: 2000 });
       } else if (info.type === 'file') {
         // Handled by uploadResumeFile

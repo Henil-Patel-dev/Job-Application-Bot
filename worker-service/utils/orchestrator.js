@@ -167,6 +167,12 @@ async function processOne(task) {
       );
     }
 
+    // Nothing was clicked after all: do not leave the task marked as possibly sent.
+    if (submitAttempted && result.submitAttempted === false) {
+      submitAttempted = false;
+      await AutoApplyTask.findByIdAndUpdate(task._id, { $set: { submitAttemptedAt: null } });
+    }
+
     if (result.requiresUserAction && callbackFired) return; // status already written by a callback
 
     if (result.requiresUserAction) {

@@ -199,6 +199,8 @@ async function start() {
             headless: true,
             args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
           });
+          // The socket may have closed while Chromium was starting: do not orphan it.
+          if (closed) { await browser.close().catch(() => {}); browser = null; return; }
           context = await browser.newContext({ viewport: { width: 1024, height: 640 } });
           page = await context.newPage();
           await page.goto('https://www.linkedin.com/login', { waitUntil: 'domcontentloaded', timeout: 30000 });
