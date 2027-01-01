@@ -59,3 +59,9 @@ test('a task whose job was deleted is closed, not left clogging the queue', asyn
   await processPendingApplications();
   expect(AutoApplyTask.findByIdAndUpdate.mock.calls[0][1].$set.status).toBe('Failed');
 });
+
+test("another user's private job is never applied to", async () => {
+  AutoApplyTask.find.mockReturnValue(queryReturning([task('t1', 'A', { job: { _id: 'j', createdBy: 'B' } })]));
+  await processPendingApplications();
+  expect(AutoApplyTask.findByIdAndUpdate.mock.calls[0][1].$set.status).toBe('Failed');
+});

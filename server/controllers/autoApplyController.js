@@ -3,6 +3,7 @@ const Application = require('../models/Application');
 const Resume = require('../models/Resume');
 const User = require('../models/User');
 const { computeMatchScore } = require('../utils/score');
+const { visibleTo, withVisibility } = require('../utils/jobVisibility');
 
 exports.getQueue = async (req, res) => {
   try {
@@ -24,7 +25,7 @@ exports.getQueue = async (req, res) => {
     }
     
     const [jobs, resume] = await Promise.all([
-      Job.find(jobQuery).sort({ postedAt: -1 }).limit(200).lean(),
+      Job.find(withVisibility(jobQuery, req.user.id)).sort({ postedAt: -1 }).limit(200).lean(),
       Resume.findOne({ user: req.user.id }).lean()
     ]);
     const userSkills = resume && resume.skills ? resume.skills : [];
@@ -57,7 +58,7 @@ exports.enqueueTask = async (req, res) => {
     if (!jobId || !mongoose.Types.ObjectId.isValid(jobId)) {
       return res.status(400).json({ message: 'Valid jobId is required.' });
     }
-    const jobExists = await Job.exists({ _id: jobId });
+    const jobExists = await Job.exists({ _id: jobId, ...visibleTo(req.user.id) });
     if (!jobExists) {
       return res.status(404).json({ message: 'Job not found.' });
     }

@@ -1,3 +1,4 @@
+const { visibleTo } = require('../utils/jobVisibility');
 const mongoose    = require('mongoose');
 const Application = require('../models/Application');
 const Job         = require('../models/Job');
@@ -13,7 +14,7 @@ exports.createApplication = async (req, res) => {
       return res.status(400).json({ message: 'Valid jobId is required' });
     }
 
-    const job = await Job.findById(jobId);
+    const job = await Job.findOne({ _id: jobId, ...visibleTo(req.user.id) });
     if (!job) return res.status(404).json({ message: 'Job not found' });
 
     const existing = await Application.findOne({ user: req.user.id, job: jobId });
@@ -87,7 +88,7 @@ exports.generateCoverLetter = async (req, res) => {
     let targetDesc = customDescription?.trim();
 
     if (jobId) {
-      const job = await Job.findById(jobId);
+      const job = await Job.findOne({ _id: jobId, ...visibleTo(req.user.id) });
       if (!job) return res.status(404).json({ message: 'Job not found' });
       targetTitle = job.title;
       targetCompany = job.company;

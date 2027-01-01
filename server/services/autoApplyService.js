@@ -4,6 +4,7 @@ const Job = require('../models/Job');
 const Resume = require('../models/Resume');
 const AutoApplyTask = require('../models/AutoApplyTask');
 const { scoreApplication } = require('../utils/score');
+const { visibleTo } = require('../utils/jobVisibility');
 const { notifyUser } = require('../utils/sseManager');
 
 
@@ -32,7 +33,7 @@ async function executeAutoApply(userId) {
   ];
   
   const [jobs, resume] = await Promise.all([
-    Job.find({ _id: { $nin: excludedJobIds } }).sort({ postedAt: -1 }).limit(100).lean(),
+    Job.find({ _id: { $nin: excludedJobIds }, ...visibleTo(userId) }).sort({ postedAt: -1 }).limit(100).lean(),
     Resume.findOne({ user: userId }).lean()
   ]);
   
