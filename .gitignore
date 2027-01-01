@@ -85,7 +85,12 @@ PRESENTATION_PREP.md
 # Agent / AI tool configs (not for end users)
 .agents/
 .gemini/
-.claude/
+.claude/*
+!.claude/agents/
+!.claude/skills/
+!.claude/rules/
+!.claude/README.md
+!.claude/ECC-LICENSE
 .devin/
 .windsurf/
 .cursor/
