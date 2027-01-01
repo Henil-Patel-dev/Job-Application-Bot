@@ -4,6 +4,7 @@ const Application = require('../models/Application');
 const Resume = require('../models/Resume');
 const { runPlaywrightApply } = require('./playwrightRunner');
 const { preflight } = require('./preflight');
+const { startOfUtcDay } = require('./submissionGuard');
 
 const DAILY_CAP = process.env.MAX_AUTO_SUBMITS_PER_DAY || '20';
 
@@ -30,13 +31,17 @@ async function notifyAPI(userId, taskId, status, log, extra = {}) {
 }
 
 async function processOne(task) {
+  const AutoApplyTask = require('../models/AutoApplyTask');
   if (!task.job || !task.user) {
     console.error(`[Worker] Invalid task ${task._id} missing job or user.`);
+    await AutoApplyTask.findByIdAndUpdate(task._id, {
+      $set: { status: 'Failed' },
+      $push: { logs: { message: 'The job or account for this task no longer exists.' } },
+    });
     return;
   }
 
   const userId = task.user._id || task.user;
-  const AutoApplyTask = require('../models/AutoApplyTask');
 
   // Cheap checks first: never launch a browser for a duplicate or over-cap task.
   const pre = await preflight({
@@ -44,12 +49,18 @@ async function processOne(task) {
     jobId: task.job._id,
     automationMode: task.modeOverride || task.user?.autoApply?.mode || 'semi-auto',
     Application,
+    AutoApplyTask,
     // The user's own UI limit, bounded by the operator's hard ceiling. Either being
     // invalid makes the cap NaN, which preflight treats as "reached" (fail closed).
     dailyCap: Math.min(Number(task.user?.autoApply?.maxPerDay ?? 20), Number(DAILY_CAP)),
   });
   if (pre.action === 'defer') {
     console.log(`[Worker] Task ${task._id} deferred: ${pre.message}`);
+    // Take it out of the fetch window until the cap resets, so it cannot block others.
+    await AutoApplyTask.findOneAndUpdate(
+      { _id: task._id, status: 'Queued' },
+      { $set: { deferredUntil: new Date(startOfUtcDay().getTime() + 24 * 60 * 60 * 1000) } }
+    );
     return;
   }
   if (pre.action === 'skip-duplicate') {
@@ -259,51 +270,76 @@ async function processOne(task) {
   }
 }
 
+/**
+ * Picks up to `max` tasks, taking one per user in turn (oldest first within a user).
+ */
+function selectBatch(tasks, max) {
+  const byUser = new Map();
+  for (const t of tasks) {
+    const uid = String(t.user?._id || t.user);
+    if (!byUser.has(uid)) byUser.set(uid, []);
+    byUser.get(uid).push(t);
+  }
+  const queues = [...byUser.values()];
+  const picked = [];
+  for (let round = 0; picked.length < max && queues.some((q) => q.length > round); round += 1) {
+    for (const q of queues) {
+      if (q[round] && picked.length < max) picked.push(q[round]);
+    }
+  }
+  return picked;
+}
+
+let polling = false;
+
 async function processPendingApplications() {
+  // A slow batch must not overlap the next cron tick: the daily cap relies on it.
+  if (polling) return;
+  polling = true;
   console.log('[Worker] Polling for Queued AutoApplyTasks...');
 
   try {
     const MAX_CONCURRENT = parseInt(process.env.MAX_CONCURRENT_USERS || '5', 10);
     const AutoApplyTask = require('../models/AutoApplyTask');
     const queuedTasks = await AutoApplyTask
-      .find({ status: 'Queued', isCancelled: false })
+      .find({
+        status: 'Queued',
+        isCancelled: false,
+        $or: [{ deferredUntil: null }, { deferredUntil: { $lte: new Date() } }],
+      })
+      .sort({ createdAt: 1 })
       .populate('job')
       .populate('user')
-      .limit(MAX_CONCURRENT * 2); // fetch more than max to allow round-robin
+      .limit(500); // wide window so that fairness can see more than one user
 
     if (queuedTasks.length === 0) {
       console.log('[Worker] No Queued tasks found.');
       return;
     }
 
-    // Round-robin: interleave tasks from different users before capping concurrency
-    const byUser = new Map();
-    for (const t of queuedTasks) {
+    const batch = selectBatch(queuedTasks, MAX_CONCURRENT);
+    // Different users run concurrently; one user's tasks run one at a time, so each
+    // cap check sees the submissions made before it.
+    const perUser = new Map();
+    for (const t of batch) {
       const uid = String(t.user?._id || t.user);
-      if (!byUser.has(uid)) byUser.set(uid, []);
-      byUser.get(uid).push(t);
+      perUser.set(uid, [...(perUser.get(uid) || []), t]);
     }
-    const interleaved = [];
-    const userQueues = [...byUser.values()];
-    let added = true;
-    while (added && interleaved.length < MAX_CONCURRENT) {
-      added = false;
-      for (const queue of userQueues) {
-        if (queue.length > 0 && interleaved.length < MAX_CONCURRENT) {
-          interleaved.push(queue.shift());
-          added = true;
-        }
+    console.log(`[Worker] Processing ${batch.length} tasks for ${perUser.size} user(s).`);
+    await Promise.allSettled([...perUser.values()].map(async (tasks) => {
+      for (const t of tasks) {
+        await processOne(t).catch((err) => console.error(`[Worker] Task ${t._id} error:`, err.message));
       }
-    }
-
-    console.log(`[Worker] Processing ${interleaved.length} tasks concurrently (max=${MAX_CONCURRENT}).`);
-    await Promise.allSettled(interleaved.map(task => processOne(task)));
+    }));
   } catch (err) {
     console.error('[Worker] Error processing tasks:', err.message);
+  } finally {
+    polling = false;
   }
 }
 
 module.exports = {
   processPendingApplications,
+  selectBatch,
   _processOne: processOne,
 };
