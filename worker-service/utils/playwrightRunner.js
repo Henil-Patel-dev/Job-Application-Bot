@@ -17,6 +17,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { fillForm, clickSubmitButton } = require('./ai/formFiller');
+const { ROOT_SELECTOR, markApplicationRoot, dismissConsentBanner, detectCaptcha } = require('./ai/formDom');
 const { encryptCookies, decryptCookies } = require('./cookieCrypto');
 const { assertSafeExternalUrl, isSafeExternalUrl } = require('./urlValidator');
 const {
@@ -37,11 +38,8 @@ function ensureScreenshotDir(dir = SCREENSHOT_DIR) {
 }
 
 async function dismissCookieBanner(page) {
-  const selectors = [
-    '#onetrust-accept-btn-handler',
-    'button:has-text("Accept All")',
-    'button:has-text("Accept Cookies")',
-  ];
+  if (await dismissConsentBanner(page)) return;
+  const selectors = ['#onetrust-accept-btn-handler', 'button:has-text("Accept All")', 'button:has-text("Accept Cookies")'];
   for (const sel of selectors) {
     try {
       const btn = page.locator(sel).first();
@@ -57,8 +55,10 @@ async function dismissCookieBanner(page) {
 
 async function captureFormScreenshot(page, screenshotPath) {
   try {
-    const formLoc = page.locator('.jobs-easy-apply-modal, [role="dialog"] form, [role="dialog"], #application_form, #app form, form:has(input[type="file"]), form:has(input[name*="first_name" i])').first();
-    if ((await formLoc.count()) > 0) {
+    await markApplicationRoot(page);
+    const formLoc = page.locator(ROOT_SELECTOR).first();
+    const isBody = await formLoc.evaluate((n) => n.tagName === 'BODY').catch(() => true);
+    if ((await formLoc.count()) > 0 && !isBody) {
       await formLoc.scrollIntoViewIfNeeded().catch(() => {});
       await formLoc.screenshot({ path: screenshotPath });
       return;
@@ -232,6 +232,8 @@ async function runPlaywrightApply(
 
     // --- Dismiss Cookie Banners & Hybrid LLM Form Filling ---
     await dismissCookieBanner(activePage);
+    const captcha = await detectCaptcha(activePage);
+    if (captcha) console.log(`[Playwright] ${captcha} widget present on the page.`);
     let filledFields = [];
     let missingRequired = [];
 
@@ -303,6 +305,7 @@ async function runPlaywrightApply(
         filledFields,
         missingRequired,
         needsReview: untraceable,
+        captcha,
         message: msg,
         requiresUserAction: true,
         encryptedCookies: encryptedResult,
@@ -358,9 +361,10 @@ async function runPlaywrightApply(
       message: verdict.outcome === 'submitted'
         ? `Submission confirmed. ${verdict.reason}`
         : verdict.outcome === 'unverified'
-          ? `Could not verify the submission. ${verdict.reason} Check the screenshot and your email before retrying.`
+          ? `Could not verify the submission. ${verdict.reason}${captcha ? ` A ${captcha} widget is on this page, which may have blocked an automated submit.` : ''} Check the screenshot and your email before retrying.`
           : `Not submitted. ${verdict.reason}`,
       requiresUserAction: verdict.outcome !== 'submitted',
+      captcha,
       submitAttempted: true,
       encryptedCookies: encryptedResult,
     };

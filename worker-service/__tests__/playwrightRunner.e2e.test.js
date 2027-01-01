@@ -30,6 +30,37 @@ function formPage({ submitButton = true, extraRequired = '' } = {}) {
   </form></div></main></body></html>`;
 }
 
+
+// A page shaped like a real Greenhouse board: decoy hidden dialog, aria-required fields,
+// react-select-like combobox, required checkbox group, cookie banner, captcha widget.
+const GH_PAGE = `<!doctype html><html><head><title>Job Application</title></head><body>
+  <div id="cookie" role="dialog" style="position:fixed;bottom:0;left:0;right:0;background:#eee">
+    We use cookies. <button id="accept" onclick="fetch('/cookie?c=accept')">Accept</button>
+    <button id="deny" onclick="fetch('/cookie?c=deny');document.getElementById('cookie').remove()">Deny</button>
+  </div>
+  <div id="iti-0__dropdown-content" role="dialog" style="display:none"><ul><li role="option">Afghanistan</li><li role="option">India</li></ul></div>
+  <form id="f">
+    <label for="first_name">First Name*</label><input id="first_name" aria-required="true">
+    <label for="last_name">Last Name*</label><input id="last_name" aria-required="true">
+    <label for="email">Email*</label><input id="email" type="email" aria-required="true">
+    <label for="linkedin">LinkedIn Profile*</label><input id="linkedin" aria-required="true">
+    <label for="authz">Are you authorized to work here?*</label>
+    <input id="authz" role="combobox" aria-required="true" autocomplete="off">
+    <div class="single-value" id="authz-value"></div>
+    <ul id="opts" style="display:none"><li role="option">Yes</li><li role="option">No</li></ul>
+    <fieldset aria-required="true"><legend class="label">Which regions interest you?*</legend>
+      <label><input type="checkbox" name="r[]"> Americas</label><label><input type="checkbox" name="r[]"> EMEA</label></fieldset>
+    <label for="resume">Attach</label><input id="resume" type="file" style="position:absolute;left:-9999px">
+    <div class="g-recaptcha"></div>
+    <button type="submit">Submit application</button>
+  </form>
+  <script>
+    const inp = document.getElementById('authz'), ul = document.getElementById('opts');
+    inp.addEventListener('focus', () => ul.style.display = 'block');
+    ul.addEventListener('click', e => { if (e.target.role === 'option' || e.target.getAttribute('role') === 'option') {
+      document.getElementById('authz-value').textContent = e.target.textContent; ul.style.display = 'none'; } });
+  </script></body></html>`;
+
 let server; let base; let mode = 'ok';
 let hits = [];
 
@@ -50,6 +81,7 @@ beforeAll(async () => {
       return;
     }
     if (req.url === '/thanks') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<html><body><h1>Thank you for applying!</h1></body></html>'); }
+    if (req.url === '/greenhouse') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end(GH_PAGE); }
     if (req.url === '/jobs') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<html><body>Jobs list</body></html>'); }
     if (req.url === '/nobutton') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end(formPage({ submitButton: false })); }
     if (req.url === '/needs-answer') {
@@ -139,6 +171,28 @@ describe('runPlaywrightApply (fixture employer site)', () => {
     expect(res.requiresUserAction).toBe(true);
     expect(res.missingRequired.join(' ')).toMatch(/why do you want this job/i);
     expect(hits.some((h) => h.startsWith('POST'))).toBe(false);
+  });
+
+
+  test('Greenhouse-like page: finds the real form, lists every truly empty required field, reads back values', async () => {
+    const res = await run(`${base}/greenhouse`, { automationMode: 'semi-auto' });
+    expect(res.requiresUserAction).toBe(true);
+    const missing = res.missingRequired.join(' | ');
+    // Required fields the profile cannot answer must be reported, not silently dropped.
+    expect(missing).toMatch(/linkedin/i);
+    expect(missing).toMatch(/authorized to work/i);
+    expect(missing).toMatch(/regions interest/i);
+    // Fields we did fill are not reported missing.
+    expect(missing).not.toMatch(/first name|last name|email/i);
+    // Not fooled by the hidden country-dropdown dialog, and no POST happened.
+    expect(hits.some((h) => h.startsWith('POST'))).toBe(false);
+  });
+
+  test('consent banner is dismissed with Deny (not Accept) and captcha widget is reported', async () => {
+    const res = await run(`${base}/greenhouse`, { automationMode: 'semi-auto' });
+    expect(hits).toContain('GET /cookie?c=deny');
+    expect(hits).not.toContain('GET /cookie?c=accept');
+    expect(res.captcha).toBe('recaptcha');
   });
 
   test('the default URL guard refuses a loopback target', async () => {
