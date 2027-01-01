@@ -171,3 +171,7 @@ server/render.yaml
 
 # Agent scratch / planning docs (specs, grill sessions, notes — not production code)
 .scratch/
+
+# vendored ECC skills (see .claude/README.md)
+!.claude/skills/
+!.claude/skills/**
