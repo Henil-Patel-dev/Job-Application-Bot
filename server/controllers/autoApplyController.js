@@ -3,6 +3,7 @@ const Application = require('../models/Application');
 const Resume = require('../models/Resume');
 const User = require('../models/User');
 const { computeMatchScore } = require('../utils/score');
+const { cleanAnswers } = require('../utils/answers');
 const { visibleTo, withVisibility } = require('../utils/jobVisibility');
 
 exports.getQueue = async (req, res) => {
@@ -119,7 +120,7 @@ exports.getTasks = async (req, res) => {
 exports.resumeTask = async (req, res) => {
   try {
     const AutoApplyTask = require('../models/AutoApplyTask');
-    const { fieldOverrides, modeOverride, confirmResubmit } = req.body || {};
+    const { fieldOverrides, modeOverride, confirmResubmit, remember } = req.body || {};
 
     const current = await AutoApplyTask.findOne({
       _id: req.params.id,
@@ -163,6 +164,14 @@ exports.resumeTask = async (req, res) => {
       { new: true }
     );
     if (!task) return res.status(404).json({ message: 'Task not found or not in User Action Required state.' });
+
+    // "Remember these answers": keep them for the same questions on later applications.
+    if (Array.isArray(remember) && remember.length) {
+      const user = await User.findById(req.user.id);
+      const added = remember.map((f) => ({ question: f?.label, answer: f?.value }));
+      user.autoApply.answers = cleanAnswers([...(user.autoApply.answers || []), ...added]);
+      await user.save();
+    }
     res.json({ ok: true, task });
   } catch (err) {
     console.error('Resume Task Error:', err);

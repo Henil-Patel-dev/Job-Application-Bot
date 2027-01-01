@@ -13,6 +13,7 @@ const { GoogleGenAI } = require('@google/genai');
 const path = require('path');
 const fs = require('fs');
 const { ROOT_SELECTOR, markApplicationRoot, extractFields, chooseComboboxOption } = require('./formDom');
+const { matchSavedAnswers } = require('../savedAnswers');
 
 let aiClient = null;
 function getAI() {
@@ -267,7 +268,9 @@ async function fillForm(page, userProfile, resumeLocalPath = null, fieldOverride
     : { fillMap: {}, detectedRequired: [] };
   const deterministic = buildDeterministicMapping(userProfile);
   const merged = { ...deterministic, ...fillMap };
-  for (const item of fieldOverrides || []) {
+  // Saved answers apply only to questions actually on this page; a per-task edit wins.
+  const remembered = matchSavedAnswers(await extractFields(page, false), userProfile.answers);
+  for (const item of [...remembered, ...(fieldOverrides || [])]) {
     if (item?.label) merged[item.label] = String(item.value ?? '');
   }
 
@@ -292,7 +295,7 @@ async function fillForm(page, userProfile, resumeLocalPath = null, fieldOverride
     .filter((f) => f.required && !String(f.value || '').trim())
     .map((f) => (f.fieldType === 'file' ? `${f.label} (upload PDF on Resume page)` : f.label));
 
-  return { filledFields, missingRequired };
+  return { filledFields, missingRequired, remembered };
 }
 
 /**

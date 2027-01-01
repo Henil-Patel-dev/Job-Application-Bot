@@ -48,7 +48,9 @@ const userSchema = new mongoose.Schema({
     salaryPreference: { type: Boolean, default: true },
     locationPreference: { type: Boolean, default: true },
     generateCoverLetters: { type: Boolean, default: true },
-    notifications: { type: Boolean, default: true }
+    notifications: { type: Boolean, default: true },
+    // The user's own answers to recurring application questions.
+    answers: [{ _id: false, question: String, answer: String }]
   },
   connections: {
     linkedin: {

@@ -121,6 +121,7 @@ async function processOne(task) {
       location: task.user.location || '',
       skills:   resume?.skills  || [],
       summary:  resume?.summary || '',
+      answers:  task.user.autoApply?.answers || [],
     };
 
     let resumeLocalPath = null;

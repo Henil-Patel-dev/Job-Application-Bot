@@ -245,12 +245,14 @@ async function runPlaywrightApply(
     if (captcha) console.log(`[Playwright] ${captcha} widget present on the page.`);
     let filledFields = [];
     let missingRequired = [];
+    const remembered = [];
 
     if (liEntry.mode === 'easy-apply') {
       const mergedByLabel = new Map();
       for (let step = 0; step < 5; step++) {
         const stepRes = await fillForm(activePage, userProfile, resumeLocalPath, fieldOverrides);
         for (const f of stepRes.filledFields) mergedByLabel.set(f.label.toLowerCase(), f);
+        remembered.push(...stepRes.remembered);
         missingRequired = stepRes.missingRequired;
         if (missingRequired.length > 0) break;
 
@@ -270,6 +272,7 @@ async function runPlaywrightApply(
       const res = await fillForm(activePage, userProfile, resumeLocalPath, fieldOverrides);
       filledFields = res.filledFields;
       missingRequired = res.missingRequired;
+      remembered.push(...res.remembered);
     }
 
     if (options.expectResume && !filledFields.some((f) => f.fieldType === 'file' && f.value)
@@ -281,7 +284,7 @@ async function runPlaywrightApply(
     // overrides) may be submitted without a human look. LLM-chosen answers such as
     // work authorization, consent boxes or free-text essays force a review pause.
     const untraceable = automationMode === 'fully-auto'
-      ? findUntraceableFields(filledFields, userProfile, fieldOverrides)
+      ? findUntraceableFields(filledFields, userProfile, [...(fieldOverrides || []), ...remembered])
       : [];
 
     if (automationMode === 'semi-auto' || missingRequired.length > 0 || untraceable.length > 0) {
