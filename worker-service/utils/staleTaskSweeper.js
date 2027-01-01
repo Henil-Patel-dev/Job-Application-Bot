@@ -20,8 +20,14 @@ async function sweepStaleTasks() {
     }
   );
 
+  // The worker only picks up non-cancelled tasks, so re-queueing these would strand them.
+  await AutoApplyTask.updateMany(
+    { status: 'Applying', updatedAt: { $lt: cutoff }, submitAttemptedAt: null, isCancelled: true },
+    { $set: { status: 'Failed' }, $push: { logs: { message: 'Cancelled by user.' } } }
+  );
+
   const result = await AutoApplyTask.updateMany(
-    { status: 'Applying', updatedAt: { $lt: cutoff }, submitAttemptedAt: null },
+    { status: 'Applying', updatedAt: { $lt: cutoff }, submitAttemptedAt: null, isCancelled: { $ne: true } },
     { $set: { status: 'Queued' }, $push: { logs: { message: 'Reset by stale task sweeper.' } } }
   );
 

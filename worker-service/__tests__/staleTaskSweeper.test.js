@@ -17,9 +17,16 @@ test('stale tasks that already clicked submit go to a human, never back to the q
 
 test('only stale tasks that never clicked submit are re-queued', async () => {
   await sweepStaleTasks();
-  const [requeueFilter, requeueUpdate] = AutoApplyTask.updateMany.mock.calls[1];
+  const [requeueFilter, requeueUpdate] = AutoApplyTask.updateMany.mock.calls[2];
   expect(requeueFilter).toMatchObject({ status: 'Applying', submitAttemptedAt: null });
   expect(requeueUpdate.$set.status).toBe('Queued');
+});
+
+test('stale cancelled tasks are closed rather than stranded in the queue', async () => {
+  await sweepStaleTasks();
+  const [filter, update] = AutoApplyTask.updateMany.mock.calls[1];
+  expect(filter).toMatchObject({ status: 'Applying', isCancelled: true });
+  expect(update.$set.status).toBe('Failed');
 });
 
 test('the staleness cutoff is 30 minutes', async () => {

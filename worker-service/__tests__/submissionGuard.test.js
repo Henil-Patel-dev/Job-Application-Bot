@@ -54,8 +54,8 @@ describe('looksLikeConfirmationUrl', () => {
 });
 
 describe('decideOutcome', () => {
-  test('validation errors always mean not-submitted', () => {
-    expect(decideOutcome({ networkConfirmed: true, textConfirmed: true, confirmationUrl: true, validationErrors: 1 }).outcome)
+  test('validation errors without confirmation text mean not-submitted', () => {
+    expect(decideOutcome({ networkConfirmed: true, confirmationUrl: true, validationErrors: 1 }).outcome)
       .toBe('not-submitted');
   });
   test('confirmation text alone is enough', () => {
@@ -109,5 +109,18 @@ describe('daily cap', () => {
   });
   test('startOfUtcDay is midnight UTC', () => {
     expect(startOfUtcDay(new Date('2027-01-01T15:30:00Z')).toISOString()).toBe('2027-01-01T00:00:00.000Z');
+  });
+});
+
+describe('review findings', () => {
+  const { decideOutcome, findUntraceableFields } = require('../utils/submissionGuard');
+  test('errors together with a confirmation are unverified, never "not submitted"', () => {
+    expect(decideOutcome({ textConfirmed: true, validationErrors: 1 }).outcome).toBe('unverified');
+  });
+  test('an override for one question does not approve the same value on another', () => {
+    const bad = findUntraceableFields(
+      [{ label: 'Authorized to work?', value: 'Yes' }], {}, [{ label: 'Willing to relocate?', value: 'Yes' }]
+    );
+    expect(bad).toHaveLength(1);
   });
 });

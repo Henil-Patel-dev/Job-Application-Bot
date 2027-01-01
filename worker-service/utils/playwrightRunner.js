@@ -145,6 +145,7 @@ async function runPlaywrightApply(
   ensureScreenshotDir(screenshotDir);
 
   let browser = null;
+  let submitAttempted = false;
   try {
     await assertUrl(jobUrl);
     const headless = process.env.PLAYWRIGHT_HEADLESS !== 'false';
@@ -263,6 +264,11 @@ async function runPlaywrightApply(
       missingRequired = res.missingRequired;
     }
 
+    if (options.expectResume && !filledFields.some((f) => f.fieldType === 'file' && f.value)
+        && (await activePage.locator('input[type="file"]').count()) > 0) {
+      if (!missingRequired.some((m) => /resume|cv/i.test(m))) missingRequired.push('Resume/CV (could not be attached)');
+    }
+
     // In fully-auto mode, only answers traceable to the user's own data (or explicit
     // overrides) may be submitted without a human look. LLM-chosen answers such as
     // work authorization, consent boxes or free-text essays force a review pause.
@@ -313,8 +319,20 @@ async function runPlaywrightApply(
     }
 
     // Record intent BEFORE clicking so a crash after the click is never retried blindly.
-    if (onSubmitAttempt) await onSubmitAttempt();
+    // Returning false means the task was cancelled (or taken over) in the meantime.
+    if (onSubmitAttempt && (await onSubmitAttempt()) === false) {
+      return {
+        success: false,
+        screenshotPath: null,
+        message: 'Cancelled before submit; nothing was sent.',
+        requiresUserAction: false,
+        submitAttempted: false,
+        encryptedCookies: null,
+      };
+    }
     const urlBefore = activePage.url();
+    const textBefore = await activePage.locator('body').innerText({ timeout: 3000 }).catch(() => '');
+    submitAttempted = true;
     const clicked = await clickSubmitButton(activePage);
 
     const screenshotFilename = `receipt_${Date.now()}_${crypto.randomUUID()}.png`;
@@ -322,6 +340,7 @@ async function runPlaywrightApply(
     const publicPath = `/screenshots/${screenshotFilename}`;
 
     if (!clicked) {
+      submitAttempted = false;
       await captureFormScreenshot(activePage, screenshotPath);
       return {
         success: false,
@@ -339,17 +358,19 @@ async function runPlaywrightApply(
     const bodyText = await activePage.locator('body').innerText({ timeout: 3000 }).catch(() => '');
     const validationErrors = await activePage
       .locator('[aria-invalid="true"], .error:visible, [role="alert"]:visible')
-      .count()
+      .evaluateAll((els) => els.filter((e) => e.getAttribute('aria-invalid') === 'true'
+        || !/(submitted|received|thank you)/i.test(e.innerText)).length)
       .catch(() => 0);
     const verdict = decideOutcome({
       networkConfirmed: submissionCaptured,
-      textConfirmed: hasConfirmationText(bodyText),
+      textConfirmed: hasConfirmationText(bodyText, textBefore),
       confirmationUrl: looksLikeConfirmationUrl(urlBefore, activePage.url()),
       validationErrors,
     });
 
-    await captureFormScreenshot(activePage, screenshotPath);
-    const finalCookies    = await context.cookies();
+    let shot = publicPath;
+    await captureFormScreenshot(activePage, screenshotPath).catch(() => { shot = null; });
+    const finalCookies    = await context.cookies().catch(() => []);
     const encryptedResult = finalCookies.length ? encryptCookies(finalCookies) : null;
 
     // 'unverified' is deliberately NOT a failure: the form may have gone through,
@@ -357,7 +378,7 @@ async function runPlaywrightApply(
     return {
       success: verdict.outcome === 'submitted',
       unverified: verdict.outcome === 'unverified',
-      screenshotPath: publicPath,
+      screenshotPath: shot,
       message: verdict.outcome === 'submitted'
         ? `Submission confirmed. ${verdict.reason}`
         : verdict.outcome === 'unverified'
@@ -370,6 +391,17 @@ async function runPlaywrightApply(
     };
   } catch (err) {
     console.error('[Playwright] Error during apply:', err.message);
+    if (submitAttempted) {
+      return {
+        success: false,
+        unverified: true,
+        submitAttempted: true,
+        screenshotPath: null,
+        message: `An error occurred after the submit click (${err.message}). Check your email before retrying.`,
+        requiresUserAction: true,
+        encryptedCookies: null,
+      };
+    }
     return { success: false, screenshotPath: null, message: err.message, requiresUserAction: false, encryptedCookies: null };
   } finally {
     if (browser) await browser.close();
