@@ -5,30 +5,11 @@ const Resume = require('../models/Resume');
 const { runPlaywrightApply } = require('./playwrightRunner');
 const { preflight } = require('./preflight');
 const { startOfUtcDay } = require('./submissionGuard');
+const { notifyAPI } = require('./worker/notify');
+const { fetchResume } = require('./worker/resume');
+const { selectBatch } = require('./worker/selectBatch');
 
 const DAILY_CAP = process.env.MAX_AUTO_SUBMITS_PER_DAY || '20';
-
-const API_BASE = process.env.MAIN_API_URL || 'http://localhost:5001/api';
-const WORKER_SECRET = process.env.WORKER_SECRET || '';
-
-async function notifyAPI(userId, taskId, status, log, extra = {}) {
-  try {
-    const res = await fetch(`${API_BASE}/auto-apply/notify`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-worker-secret': WORKER_SECRET,
-      },
-      body: JSON.stringify({ userId: String(userId), taskId: String(taskId), status, log, ...extra }),
-    });
-    if (!res.ok) {
-      console.warn(`[Worker] SSE notify returned ${res.status}`);
-    }
-  } catch (err) {
-    // Non-fatal: SSE notification failure should not abort the task
-    console.warn('[Worker] SSE notify failed:', err.message);
-  }
-}
 
 async function processOne(task) {
   const AutoApplyTask = require('../models/AutoApplyTask');
@@ -93,8 +74,6 @@ async function processOne(task) {
   console.log(`[Worker] Processing task ${task._id} for Job ${task.job._id}`);
   await notifyAPI(userId, task._id, 'Applying', 'Task picked up by worker.');
 
-  const path = require('path');
-  const os = require('os');
   const fs = require('fs/promises');
   let tempResumePath = null;
   let submitAttempted = false;
@@ -124,27 +103,8 @@ async function processOne(task) {
       answers:  task.user.autoApply?.answers || [],
     };
 
-    let resumeLocalPath = null;
-    if (resume?.fileUrl) {
-      if (/^https?:\/\//i.test(resume.fileUrl)) {
-        try {
-          const isCloudinary = resume.fileUrl.includes('res.cloudinary.com');
-          const resp = isCloudinary
-            ? await fetch(`${API_BASE}/resume/internal/${userId}/file`, { headers: { 'x-worker-secret': WORKER_SECRET } })
-            : await fetch(resume.fileUrl);
-          if (!resp.ok) console.warn(`[Worker] Resume download returned ${resp.status}`);
-          if (resp.ok) {
-            tempResumePath = path.join(os.tmpdir(), `resume_${task._id}.pdf`);
-            await fs.writeFile(tempResumePath, Buffer.from(await resp.arrayBuffer()));
-            resumeLocalPath = tempResumePath;
-          }
-        } catch (err) {
-          console.warn('[Worker] Failed to download remote resume:', err.message);
-        }
-      } else {
-        resumeLocalPath = path.join(__dirname, '../../server', resume.fileUrl.replace(/^\//, ''));
-      }
-    }
+    const { localPath: resumeLocalPath, tempPath } = await fetchResume(resume, userId, task._id);
+    tempResumePath = tempPath;
 
     let callbackFired = false;
     let result = { success: false, screenshotPath: null, message: 'No URL provided for job.' };
@@ -277,26 +237,6 @@ async function processOne(task) {
   } finally {
     if (tempResumePath) await fs.unlink(tempResumePath).catch(() => {});
   }
-}
-
-/**
- * Picks up to `max` tasks, taking one per user in turn (oldest first within a user).
- */
-function selectBatch(tasks, max) {
-  const byUser = new Map();
-  for (const t of tasks) {
-    const uid = String(t.user?._id || t.user);
-    if (!byUser.has(uid)) byUser.set(uid, []);
-    byUser.get(uid).push(t);
-  }
-  const queues = [...byUser.values()];
-  const picked = [];
-  for (let round = 0; picked.length < max && queues.some((q) => q.length > round); round += 1) {
-    for (const q of queues) {
-      if (q[round] && picked.length < max) picked.push(q[round]);
-    }
-  }
-  return picked;
 }
 
 let polling = false;
