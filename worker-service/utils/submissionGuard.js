@@ -97,6 +97,15 @@ function norm(v) {
   return String(v == null ? '' : v).trim().toLowerCase();
 }
 
+function holdsAnswer(actual, wanted, fieldType) {
+  if (actual === wanted) return true;
+  if (actual === 'true' && /^(yes|1|on)$/.test(wanted)) return true; // single checkbox
+  const parts = (v) => v.split(',').map((x) => x.trim()).filter(Boolean).sort().join('|');
+  if (parts(actual) === parts(wanted)) return true; // multi-select, any order
+  // A suggestion list expands "Pune" to "Pune, Maharashtra, India".
+  return fieldType === 'combobox' && Boolean(wanted) && actual.startsWith(`${wanted},`);
+}
+
 /**
  * Returns the filled fields whose values cannot be traced to the user's own
  * data (profile scalars, skills, summary) or to an explicit user override.
@@ -112,14 +121,18 @@ function findUntraceableFields(filledFields = [], userProfile = {}, fieldOverrid
   );
   const skills = new Set((userProfile.skills || []).map(norm).filter(Boolean));
   const summary = norm(userProfile.summary);
-  const overrideLabels = new Set((fieldOverrides || []).map((o) => norm(o && o.label)).filter(Boolean));
+  const overrides = new Map();
+  for (const o of fieldOverrides || []) {
+    if (o && norm(o.label)) overrides.set(norm(o.label), norm(o.value));
+  }
 
   const bad = [];
   for (const f of filledFields) {
     const val = norm(f && f.value);
     if (!val) continue;
     if (f.fieldType === 'file') continue; // resume upload marker
-    if (overrideLabels.has(norm(f.label))) continue;
+    // The user answered this question, AND the page really holds that answer.
+    if (overrides.has(norm(f.label)) && holdsAnswer(val, overrides.get(norm(f.label)), f.fieldType)) continue;
     if (scalars.has(val) || skills.has(val)) continue;
     if (summary && val.length >= 20 && summary.includes(val)) continue;
     bad.push({ label: f.label, value: f.value });

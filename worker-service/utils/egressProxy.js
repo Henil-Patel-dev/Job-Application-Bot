@@ -46,7 +46,8 @@ async function startEgressProxy({ isBlockedIp = isPrivateIp } = {}) {
   server.on('connect', async (req, client, head) => {
     client.on('error', () => {});
     try {
-      const { hostname, port } = new URL(`http://${req.url}`);
+      // Parsed by hand: URL() drops a default port, which would turn :80 into :443.
+      const [, hostname, port] = /^(.*?)(?::(\d+))?$/.exec(req.url);
       const address = await resolveAllowed(hostname, isBlockedIp);
       const upstream = net.connect(Number(port || 443), address, () => {
         client.write('HTTP/1.1 200 Connection Established\r\n\r\n');

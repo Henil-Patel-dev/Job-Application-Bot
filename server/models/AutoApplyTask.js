@@ -29,4 +29,10 @@ autoApplyTaskSchema.index(
   { unique: true, partialFilterExpression: { status: { $in: ['Queued', 'Applying', 'User Action Required', 'Submitted'] } } }
 );
 
-module.exports = mongoose.model('AutoApplyTask', autoApplyTaskSchema);
+const AutoApplyTask = mongoose.model('AutoApplyTask', autoApplyTaskSchema);
+// Without the unique index, duplicates are possible: make a failed build impossible to miss.
+AutoApplyTask.on?.('index', (err) => {
+  if (err) console.error(`[AutoApplyTask] INDEX BUILD FAILED, duplicate protection is OFF. Remove duplicate tasks and restart: ${err.message}`);
+});
+
+module.exports = AutoApplyTask;
