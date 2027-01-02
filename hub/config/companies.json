@@ -1,0 +1,51 @@
+{
+  "greenhouse": [
+    "gitlab",
+    "groww",
+    "twilio",
+    "cloudflare",
+    "figma",
+    "vercel",
+    "reddit",
+    "anthropic"
+  ],
+  "lever": [
+    "cred",
+    "meesho",
+    "paytm"
+  ],
+  "ashby": [
+    "linear",
+    "vercel",
+    "supabase"
+  ],
+  "remotive_categories": [
+    "software-dev",
+    "data",
+    "devops"
+  ],
+  "arbeitnow_enabled": true,
+  "search_queries": [
+    "full stack intern",
+    "software engineer intern",
+    "next.js react intern",
+    "python fastapi intern",
+    "ai engineer intern",
+    "typescript developer fresher",
+    "node.js backend fresher"
+  ],
+  "search_locations": [
+    "Surat",
+    "Ahmedabad",
+    "India",
+    "Remote"
+  ],
+  "jobspy_sites": [
+    "indeed",
+    "linkedin",
+    "naukri",
+    "glassdoor"
+  ],
+  "jobspy_results_per_query": 20,
+  "jobspy_hours_old": 24
+}
