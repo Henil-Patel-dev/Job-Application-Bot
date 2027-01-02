@@ -64,7 +64,7 @@ exports.createResume = async (req, res) => {
         ${extractedText.substring(0, 3000)}`;
         const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Gemini timeout')), 6000));
         const result = await Promise.race([
-          genai.models.generateContent({ model: 'gemini-2.5-flash', contents: prompt }),
+          genai.models.generateContent({ model: 'gemini-3.5-flash-lite', contents: prompt }),
           timeout
         ]);
         let text = result.text.trim();
@@ -139,5 +139,22 @@ exports.getResumeFileInternal = async (req, res) => {
   } catch (err) {
     console.error('Internal resume file error:', err.message);
     res.status(500).json({ message: 'Server error retrieving resume' });
+  }
+};
+
+exports.updateResumeSkills = async (req, res) => {
+  try {
+    const raw = Array.isArray(req.body?.skills) ? req.body.skills : [];
+    const skills = [...new Set(raw.map((s) => String(s || '').trim()).filter(Boolean))].slice(0, 60);
+    const resume = await Resume.findOneAndUpdate(
+      { user: req.user.id },
+      { $set: { skills } },
+      { new: true }
+    );
+    if (!resume) return res.status(404).json({ message: 'Upload a resume first.' });
+    res.json(resume);
+  } catch (err) {
+    console.error('Update resume skills error:', err.message);
+    res.status(500).json({ message: 'Failed to update skills.' });
   }
 };

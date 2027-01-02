@@ -66,6 +66,7 @@ const resumeRoutes      = require('./routes/resume');
 const documentRoutes    = require('./routes/documents');
 const applicationRoutes = require('./routes/applications');
 const autoApplyRoutes   = require('./routes/autoApply');
+const hubRoutes         = require('./routes/hub');
 
 app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/jobs',         jobRoutes);
@@ -73,6 +74,7 @@ app.use('/api/resume',       resumeRoutes);
 app.use('/api/documents',    documentRoutes);
 app.use('/api/applications', applicationRoutes);
 app.use('/api/auto-apply',   autoApplyRoutes);
+app.use('/api',              hubRoutes);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {

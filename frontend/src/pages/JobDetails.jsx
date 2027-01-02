@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
 import { useParams } from "react-router-dom";
-import { MapPin, Briefcase, CurrencyInr, CheckCircle, ArrowUpRight } from "@phosphor-icons/react";
+import { MapPin, Briefcase, CurrencyInr, CheckCircle, ArrowUpRight, PaperPlaneTilt } from "@phosphor-icons/react";
 import { getJobById } from "../services/jobService";
 import { applyToJob, getMyApplications } from "../services/applicationService";
+import OutreachDrawer from "../components/OutreachDrawer";
 
 const tabs = ["Overview", "Requirements", "Company"];
 
@@ -15,6 +16,7 @@ export default function JobDetails() {
   const [applyStatus, setApplyStatus] = useState(""); 
   const [applyMsg, setApplyMsg] = useState("");
   const [error, setError] = useState("");
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   useEffect(() => {
     Promise.allSettled([getJobById(id), getMyApplications()])
@@ -214,23 +216,74 @@ export default function JobDetails() {
 
         {/* ── Sidebar ── */}
         <div className="flex flex-col gap-5">
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-[0_1px_3px_rgba(15,23,42,0.06)] h-fit">
-            <h2 className="font-bold text-base text-slate-900 mb-4">Top Skills</h2>
-            <div className="flex flex-wrap gap-2">
-              {job.skills?.length > 0 ? (
-                job.skills.map((skill) => (
-                  <span key={skill} className="text-[13px] font-medium bg-slate-100 text-slate-700 px-3 py-1.5 rounded-lg border border-slate-200">
-                    {skill}
-                  </span>
-                ))
-              ) : (
-                <span className="text-sm text-slate-500">Not specified</span>
-              )}
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-[0_1px_3px_rgba(15,23,42,0.06)] h-fit space-y-3">
+            <h2 className="font-bold text-base text-slate-900">Outreach</h2>
+            <p className="text-xs text-slate-500">
+              Generate a fact-checked cold email using your resume skills &amp; pinned hackathon projects.
+            </p>
+            <button
+              onClick={() => setDrawerOpen(true)}
+              className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 text-sm font-semibold hover:bg-indigo-100 transition-colors"
+            >
+              <PaperPlaneTilt size={16} weight="bold" />
+              Cold Mail
+            </button>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-[0_1px_3px_rgba(15,23,42,0.06)] h-fit space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-bold text-base text-slate-900">ATS Keyword Gap</h2>
+              <span className="text-xs font-semibold font-mono tabular-nums px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                {typeof job.matchScore === "number" ? `${job.matchScore}%` : "No CV"}
+              </span>
             </div>
+            {(job.matchedSkills || []).length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-medium text-green-700">Matched ({job.matchedSkills.length})</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {job.matchedSkills.map((skill) => (
+                    <span key={skill} className="text-xs font-medium bg-green-50 text-green-700 px-2.5 py-1 rounded-lg border border-green-200">
+                      {skill}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+            {(job.missingSkills || []).length > 0 ? (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <p className="text-[11px] font-medium text-amber-700">Missing ({job.missingSkills.length})</p>
+                  <button
+                    type="button"
+                    onClick={() => navigator.clipboard.writeText(job.missingSkills.join(", "))}
+                    className="text-[11px] font-medium text-indigo-600 hover:underline"
+                  >
+                    Copy missing
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {job.missingSkills.map((skill) => (
+                    <span key={skill} className="text-xs font-medium bg-amber-50 text-amber-800 px-2.5 py-1 rounded-lg border border-amber-200">
+                      {skill}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ) : !(job.skills?.length) ? (
+              <span className="text-sm text-slate-500">Not specified</span>
+            ) : null}
           </div>
         </div>
 
       </div>
+      <OutreachDrawer
+        target={drawerOpen ? {
+          jobId: job._id,
+          companyName: job.company,
+          role: job.title,
+          techStack: (job.skills || []).join(", "),
+        } : null}
+        onClose={() => setDrawerOpen(false)}
+      />
     </div>
   );
 }

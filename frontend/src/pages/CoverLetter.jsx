@@ -14,6 +14,7 @@ export default function CoverLetter() {
   const [customDescription, setCustomDescription] = useState("");
   const [tone, setTone] = useState("Professional");
   const [coverLetter, setCoverLetter] = useState("");
+  const [usedProjects, setUsedProjects] = useState([]);
   const [loadingJobs, setLoadingJobs] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [feedback, setFeedback] = useState(null);
@@ -50,6 +51,7 @@ export default function CoverLetter() {
         : { customTitle, customCompany, customDescription, tone };
       const res = await generateCoverLetter(payload);
       setCoverLetter(res.coverLetter);
+      setUsedProjects(res.usedProjects || []);
     } catch (err) {
       setFeedback({ type: "error", text: "Failed to generate cover letter: " + err.message });
     } finally {
@@ -175,6 +177,22 @@ export default function CoverLetter() {
 
         <div className="mt-7">
           <label className="text-sm font-semibold text-slate-700">Generated Cover Letter</label>
+          {usedProjects.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 mt-2">
+              <span className="text-[11px] text-slate-500">Evidence retrieved:</span>
+              {usedProjects.map((p) => (
+                <a
+                  key={p.title}
+                  href={p.githubUrl || p.liveUrl || "#"}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100"
+                >
+                  {p.title}
+                </a>
+              ))}
+            </div>
+          )}
           <textarea
             value={coverLetter}
             onChange={(e) => setCoverLetter(e.target.value)}

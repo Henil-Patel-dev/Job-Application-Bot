@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
-import { CircleNotch, ShieldCheck, Link as LinkIcon, CheckCircle, Trash, ArrowSquareOut } from "@phosphor-icons/react";
+import { CircleNotch, ShieldCheck, Link as LinkIcon, CheckCircle, Trash, ArrowSquareOut, EnvelopeSimple } from "@phosphor-icons/react";
 import { getMyProfile, saveLinkedinCookie, disconnectLinkedin } from "../services/userService";
+import { hubApi } from "../services/hubApi";
 
 function getWorkerWsUrl() {
   if (import.meta.env.VITE_WORKER_WS_URL) return import.meta.env.VITE_WORKER_WS_URL;
@@ -15,6 +16,10 @@ export default function Connections() {
   const [cookieInput, setCookieInput] = useState("");
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [gmailReady, setGmailReady] = useState(false);
+  const [gmailSignals, setGmailSignals] = useState([]);
+  const [gmailBusy, setGmailBusy] = useState(false);
+  const [gmailMsg, setGmailMsg] = useState("");
   const [proxyStatus, setProxyStatus] = useState("");
   const [frameSrc, setFrameSrc] = useState("");
   const [ws, setWs] = useState(null);
@@ -25,7 +30,22 @@ export default function Connections() {
         if (u?.connections?.linkedin) setLinkedin(u.connections.linkedin);
       })
       .catch((err) => setErrorMsg(err.message || "Failed to load connections."));
+    hubApi.gmailStatus().then((r) => setGmailReady(!!r.configured)).catch(() => {});
   }, []);
+
+  const handleGmailSync = async () => {
+    setGmailBusy(true);
+    setGmailMsg("");
+    try {
+      const res = await hubApi.gmailSync();
+      setGmailSignals(res.signals || []);
+      setGmailMsg(res.signals?.length ? `Found ${res.signals.length} status signal(s).` : "No interview/rejection signals found in recent emails.");
+    } catch (err) {
+      setGmailMsg(err.message);
+    } finally {
+      setGmailBusy(false);
+    }
+  };
 
   const closeModal = () => {
     ws?.close();
@@ -301,6 +321,49 @@ export default function Connections() {
           </div>
         </div>
       )}
+
+      {/* Read-only Gmail Status Sync */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-[0_1px_3px_rgba(15,23,42,0.06)] space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="p-2.5 bg-indigo-50 text-indigo-600 rounded-xl border border-indigo-100">
+              <EnvelopeSimple size={22} weight="fill" />
+            </div>
+            <div>
+              <h2 className="font-semibold text-slate-900">Gmail Status Sync (Read-Only)</h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {gmailReady
+                  ? "Scans recent email headers with BODY.PEEK[] for interview or rejection signals."
+                  : "Set GMAIL_USER and GMAIL_APP_PASSWORD in server/.env to enable read-only sync."}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleGmailSync}
+            disabled={gmailBusy || !gmailReady}
+            className="px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 shrink-0"
+          >
+            {gmailBusy ? "Scanning..." : "Check Gmail"}
+          </button>
+        </div>
+        {gmailMsg && <p className="text-xs text-slate-600">{gmailMsg}</p>}
+        {gmailSignals.length > 0 && (
+          <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl">
+            {gmailSignals.map((sig, i) => (
+              <div key={i} className="p-3 flex items-center justify-between gap-2 text-xs">
+                <div className="min-w-0">
+                  <p className="font-medium text-slate-900 truncate">{sig.subject}</p>
+                  <p className="text-slate-500 truncate">{sig.company || sig.from}</p>
+                </div>
+                <span className={`shrink-0 px-2 py-0.5 rounded-full font-medium border ${sig.suggestedStatus === "interviewing" ? "bg-indigo-50 text-indigo-700 border-indigo-200" : "bg-red-50 text-red-700 border-red-200"}`}>
+                  {sig.suggestedStatus}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect } from "react";
 import { UploadSimple, FilePdf, Sparkle, CheckCircle, WarningCircle, MagicWand } from "@phosphor-icons/react";
-import { uploadResume, getMyResume } from "../services/resumeService";
+import { uploadResume, getMyResume, updateResumeSkills } from "../services/resumeService";
 import { updateMyProfile } from "../services/userService";
 
 export default function Resume() {
@@ -9,6 +9,8 @@ export default function Resume() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [detectedSkills, setDetectedSkills] = useState([]);
+  const [skillInput, setSkillInput] = useState("");
+  const [savingSkills, setSavingSkills] = useState(false);
   const [extractedText, setExtractedText] = useState("");
   const [extractedProfile, setExtractedProfile] = useState(null);
   
@@ -216,9 +218,9 @@ export default function Resume() {
             </div>
           )}
 
-          {/* Detected Skills */}
-          <div className="bg-white border border-slate-200/60 shadow-sm rounded-2xl p-6">
-            <h3 className="font-semibold text-slate-900 text-lg mb-4 flex items-center gap-2">
+          {/* Detected Skills (editable) */}
+          <div className="bg-white border border-slate-200/60 shadow-sm rounded-2xl p-6 space-y-4">
+            <h3 className="font-semibold text-slate-900 text-lg flex items-center gap-2">
               <CheckCircle size={20} className="text-indigo-600" weight="fill" />
               Detected Skills Vector
             </h3>
@@ -226,12 +228,27 @@ export default function Resume() {
             {detectedSkills.length > 0 ? (
               <div className="flex flex-wrap gap-2">
                 {detectedSkills.map((skill) => (
-                  <span
+                  <button
                     key={skill}
-                    className="text-xs font-semibold bg-indigo-50 border border-indigo-100 text-indigo-700 px-3 py-1.5 rounded-full"
+                    type="button"
+                    disabled={savingSkills}
+                    title="Click to remove"
+                    onClick={async () => {
+                      const next = detectedSkills.filter((s) => s !== skill);
+                      setSavingSkills(true);
+                      try {
+                        await updateResumeSkills(next);
+                        setDetectedSkills(next);
+                      } catch (e) {
+                        setError(e.message);
+                      } finally {
+                        setSavingSkills(false);
+                      }
+                    }}
+                    className="text-xs font-semibold bg-indigo-50 border border-indigo-100 text-indigo-700 hover:bg-red-50 hover:text-red-700 hover:border-red-200 px-3 py-1.5 rounded-full transition-colors"
                   >
-                    {skill}
-                  </span>
+                    {skill} ×
+                  </button>
                 ))}
               </div>
             ) : (
@@ -239,6 +256,42 @@ export default function Resume() {
                 <p className="text-sm text-slate-500 font-medium">No skills mapped.</p>
                 <p className="text-xs text-slate-400 mt-1">Upload a resume to extract your skill taxonomy.</p>
               </div>
+            )}
+
+            {resumeName && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const val = skillInput.trim();
+                  if (!val || detectedSkills.some((s) => s.toLowerCase() === val.toLowerCase())) return;
+                  const next = [...detectedSkills, val];
+                  setSavingSkills(true);
+                  try {
+                    await updateResumeSkills(next);
+                    setDetectedSkills(next);
+                    setSkillInput("");
+                  } catch (err) {
+                    setError(err.message);
+                  } finally {
+                    setSavingSkills(false);
+                  }
+                }}
+                className="flex gap-2"
+              >
+                <input
+                  value={skillInput}
+                  onChange={(e) => setSkillInput(e.target.value)}
+                  placeholder="Add missing skill (e.g. FastAPI, PostgreSQL)"
+                  className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={savingSkills}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  Add
+                </button>
+              </form>
             )}
           </div>
 

@@ -16,6 +16,7 @@ const applicationSchema = new mongoose.Schema({
   matchScore: { type: Number, default: null },
   scoreRationale: { type: String, default: '' },
   coverLetter: { type: String, default: '' },
+  resumeSkillsSnapshot: { type: [String], default: [] },
   appliedAt:  { type: Date, default: Date.now },
   outcomeNote: { type: String, default: '' },
   outcomeAt:   { type: Date }

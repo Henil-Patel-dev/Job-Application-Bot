@@ -8,7 +8,7 @@ function getClient() {
   return new GoogleGenAI({});
 }
 
-const MODELS = ['gemini-3-flash-preview', 'gemini-2.5-flash'];
+const MODELS = ['gemini-3-flash-preview', 'gemini-3.5-flash-lite'];
 
 /**
  * Sends a prompt to Gemini and returns the raw text response.

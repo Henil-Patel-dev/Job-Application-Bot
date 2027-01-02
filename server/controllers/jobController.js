@@ -1,10 +1,13 @@
 const mongoose = require('mongoose');
 const Job = require('../models/Job');
 const Resume = require('../models/Resume');
-const { computeMatchScore } = require('../utils/score');
+const User = require('../models/User');
+const { computeMatchDetails, computeMatchScore } = require('../utils/score');
 const { assertSafeExternalUrl } = require('../utils/urlValidator');
+const { evaluateStrictFit } = require('../utils/eligibilityFilter');
 
 const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const cleanJobTitle = (title) => String(title || '').replace(/^\s*(?:job\s*title\s*[:\-]?\s*)+/i, '').replace(/\s+/g, ' ').trim();
 
 exports.getJobs = async (req, res) => {
   try {
@@ -29,27 +32,57 @@ exports.getJobs = async (req, res) => {
     // Query directly from the unified Job collection (populated by cron)
     const allJobs = await Job.find(filter).sort({ postedAt: -1 }).limit(200).lean();
     
-    // Deduplicate by title-company-location in case legacy rows lack jobHash
+    // Deduplicate by normalized cleaned title-company-location
     const uniqueJobsMap = new Map();
     
     for (const job of allJobs) {
-      const key = `${job.title}-${job.company}-${job.location || ''}`.toLowerCase();
+      const cleaned = cleanJobTitle(job.title);
+      const key = `${cleaned}-${job.company}-${job.location || ''}`.toLowerCase();
       if (!uniqueJobsMap.has(key)) {
-        uniqueJobsMap.set(key, job);
+        uniqueJobsMap.set(key, { ...job, title: cleaned });
       }
     }
     
     const uniqueJobs = Array.from(uniqueJobsMap.values());
-    const resume = await Resume.findOne({ user: req.user.id });
+    const [resume, user] = await Promise.all([
+      Resume.findOne({ user: req.user.id }).lean(),
+      User.findById(req.user.id).select('savedJobs hiddenJobs blockedCompanies followedCompanies').lean(),
+    ]);
     const resumeSkills = resume ? resume.skills : [];
+    const savedSet = new Set((user?.savedJobs || []).map(String));
+    const hiddenSet = new Set((user?.hiddenJobs || []).map(String));
+    const blockedSet = new Set((user?.blockedCompanies || []).map((c) => String(c).toLowerCase()));
+    const followedSet = new Set((user?.followedCompanies || []).map((c) => String(c).toLowerCase()));
 
-    const jobsWithScores = uniqueJobs.map(job => {
-      const jobObj = job._id ? (job.toObject ? job.toObject() : job) : job;
-      return {
-        ...jobObj,
-        matchScore: computeMatchScore(resumeSkills, jobObj.skills),
-      };
-    });
+    const strictFit = String(req.query.strict || '') === 'true';
+    const savedOnly = String(req.query.saved || '') === 'true';
+    const includeHidden = String(req.query.includeHidden || '') === 'true';
+    const jobsWithScores = uniqueJobs
+      .filter((job) => {
+        const idStr = String(job._id);
+        const compKey = String(job.company || '').toLowerCase();
+        if (!includeHidden && hiddenSet.has(idStr)) return false;
+        if (savedOnly && !savedSet.has(idStr)) return false;
+        if (strictFit && blockedSet.has(compKey)) return false;
+        return true;
+      })
+      .map(job => {
+        const jobObj = job._id ? (job.toObject ? job.toObject() : job) : job;
+        const details = computeMatchDetails(resumeSkills, jobObj.skills, jobObj);
+        const compKey = String(jobObj.company || '').toLowerCase();
+        return {
+          ...jobObj,
+          matchScore: details.score,
+          matchState: details.state,
+          matchedSkills: details.matchedSkills.slice(0, 5),
+          missingSkills: details.missingSkills.slice(0, 5),
+          strictEligible: details.strictEligible && !blockedSet.has(compKey),
+          fitReasons: blockedSet.has(compKey) ? ['Blocked company', ...details.fitReasons] : details.fitReasons,
+          isSaved: savedSet.has(String(jobObj._id)),
+          isFollowedCompany: followedSet.has(compKey),
+        };
+      })
+      .filter(job => (!strictFit || job.strictEligible));
 
     res.json(jobsWithScores);
   } catch (err) {
@@ -68,7 +101,8 @@ exports.getJobById = async (req, res) => {
 
     const resume = await Resume.findOne({ user: req.user.id });
     
-    let matchScore = null;
+    const details = computeMatchDetails(resume?.skills || [], job.skills, job);
+    let matchScore = details.score;
     let scoreRationale = '';
     
     if (resume) {
@@ -78,13 +112,19 @@ exports.getJobById = async (req, res) => {
       if (finalResult.rationale) {
         scoreRationale = finalResult.rationale;
       }
-    } else {
-      const { computeMatchScore } = require('../utils/score');
-const { assertSafeExternalUrl } = require('../utils/urlValidator');
-      matchScore = computeMatchScore([], job.skills);
     }
 
-    res.json({ ...job.toObject(), matchScore, scoreRationale });
+    res.json({
+      ...job.toObject(),
+      title: cleanJobTitle(job.title),
+      matchScore,
+      matchState: details.state,
+      matchedSkills: details.matchedSkills,
+      missingSkills: details.missingSkills,
+      strictEligible: details.strictEligible,
+      fitReasons: details.fitReasons,
+      scoreRationale,
+    });
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
   }

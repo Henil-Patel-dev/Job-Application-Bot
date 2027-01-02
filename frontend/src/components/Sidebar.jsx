@@ -1,70 +1,63 @@
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { logout } from "../services/userService";
 import {
-  LayoutDashboard,
-  BriefcaseBusiness,
+  SquaresFour,
+  Briefcase,
+  PaperPlaneTilt,
+  Robot,
+  Buildings,
+  Trophy,
+  Sparkle,
   FileText,
-  SlidersHorizontal,
-  Send,
-  Bot,
-  User,
-  Settings,
-  LogOut,
-  X,
   Folder,
-  Plug,
-  Sparkles,
-} from "lucide-react";
+  SlidersHorizontal,
+  Plugs,
+  UserCircle,
+  Gear,
+  SignOut,
+  X,
+  List,
+} from "@phosphor-icons/react";
 
-const menuItems = [
+const GROUPS = [
   {
-    name: "Dashboard",
-    path: "/dashboard",
-    icon: LayoutDashboard,
+    label: "Core",
+    items: [
+      { name: "Dashboard", path: "/dashboard", icon: SquaresFour },
+      { name: "Find Jobs", path: "/jobs", icon: Briefcase },
+      { name: "Applications", path: "/applications", icon: PaperPlaneTilt },
+      { name: "Auto Apply", path: "/auto-apply", icon: Robot },
+    ],
   },
   {
-    name: "Find Jobs",
-    path: "/jobs",
-    icon: BriefcaseBusiness,
+    label: "Outreach",
+    items: [
+      { name: "Companies", path: "/companies", icon: Buildings },
+      { name: "Projects", path: "/projects", icon: Trophy },
+      { name: "Cover Letter", path: "/cover-letter", icon: Sparkle },
+    ],
   },
   {
-    name: "Applications",
-    path: "/applications",
-    icon: Send,
-  },
-  {
-    name: "Resume",
-    path: "/resume",
-    icon: FileText,
-  },
-  {
-    name: "Vault",
-    path: "/vault",
-    icon: Folder,
-  },
-  {
-    name: "Preferences",
-    path: "/preferences",
-    icon: SlidersHorizontal,
-  },
-  {
-    name: "Connections",
-    path: "/connections",
-    icon: Plug,
-  },
-  {
-    name: "Auto Apply",
-    path: "/auto-apply",
-    icon: Bot,
-  },
-  {
-    name: "Cover Letter",
-    path: "/cover-letter",
-    icon: Sparkles,
+    label: "Workspace",
+    items: [
+      { name: "Resume", path: "/resume", icon: FileText },
+      { name: "Vault", path: "/vault", icon: Folder },
+      { name: "Preferences", path: "/preferences", icon: SlidersHorizontal },
+      { name: "Connections", path: "/connections", icon: Plugs },
+      { name: "Profile", path: "/profile", icon: UserCircle },
+      { name: "Settings", path: "/settings", icon: Gear },
+    ],
   },
 ];
 
-export default function Sidebar({ open, onClose }) {
+const MOBILE_TABS = [
+  { name: "Home", path: "/dashboard", icon: SquaresFour },
+  { name: "Jobs", path: "/jobs", icon: Briefcase },
+  { name: "Auto", path: "/auto-apply", icon: Robot },
+  { name: "Companies", path: "/companies", icon: Buildings },
+];
+
+export default function Sidebar({ open, onClose, onOpenMenu }) {
   const navigate = useNavigate();
 
   const handleLogout = async () => {
@@ -84,124 +77,112 @@ export default function Sidebar({ open, onClose }) {
       {open && (
         <div
           onClick={onClose}
-          className="fixed inset-0 bg-black/40 z-40 lg:hidden"
+          className="fixed inset-0 bg-slate-900/35 z-40 lg:hidden"
         />
       )}
 
       <aside
         className={`
-          fixed left-0 top-0 h-screen w-64 bg-[#10284b] text-white
-          z-50 flex flex-col transition-transform duration-300
+          fixed left-0 top-0 h-screen w-60 bg-white border-r border-slate-200
+          z-50 flex flex-col transition-transform duration-200
           ${open ? "translate-x-0" : "-translate-x-full"}
           lg:translate-x-0
         `}
       >
-
-        <div className="h-16 px-5 flex items-center justify-between border-b border-white/10">
-          <Link to="/" onClick={onClose} className="block group">
-            <h1 className="text-base font-bold text-white group-hover:text-indigo-200 transition-colors">
-              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-indigo-600 text-[10px] mr-1.5">A</span>
-              AutoApply<span className="text-indigo-300"> Job</span>
-            </h1>
-
-            <p className="text-[9px] tracking-wide text-indigo-200/60 ml-6 -mt-0.5">
-              SMART JOB MATCHING
-            </p>
+        <div className="h-16 px-5 flex items-center justify-between border-b border-slate-200">
+          <Link to="/dashboard" onClick={onClose} className="flex items-center gap-2.5 group">
+            <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-white text-sm font-bold">
+              A
+            </span>
+            <span className="text-[15px] font-semibold tracking-tight text-slate-900">
+              AutoApply Job
+            </span>
           </Link>
 
           <button
             onClick={onClose}
-            className="lg:hidden p-2"
+            aria-label="Close menu"
+            className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
           >
-            <X size={20} className="text-indigo-100" />
+            <X size={18} />
           </button>
         </div>
 
-        <nav className="flex-1 p-3 space-y-1">
-
-          <p className="text-[10px] uppercase text-indigo-200/50 font-semibold px-3 mb-3">
-            Main Menu
-          </p>
-
-          {menuItems.map((item) => {
-            const Icon = item.icon;
-
-            return (
-              <NavLink
-                key={item.path}
-                to={item.path}
-                onClick={onClose}
-                className={({ isActive }) =>
-                  `flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium transition ${
-                    isActive
-                      ? "bg-indigo-600 text-white shadow-lg shadow-indigo-900/40"
-                        : "text-slate-300/80 hover:bg-white/10 hover:text-white"
-                  }`
-                }
-              >
-                <Icon size={19} />
-                {item.name}
-              </NavLink>
-            );
-          })}
-
-          <p className="text-[10px] uppercase text-indigo-200/50 font-semibold px-3 pt-7 mb-3">
-            Account
-          </p>
-
-          <NavLink
-            to="/profile"
-            onClick={onClose}
-            className={({ isActive }) =>
-              `flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium transition ${
-                isActive
-                  ? "bg-indigo-600 text-white shadow-lg shadow-indigo-900/40"
-                  : "text-slate-300/80 hover:bg-white/10 hover:text-white"
-              }`
-            }
-          >
-            <User size={19} />
-            Profile
-          </NavLink>
-
-          <NavLink
-            to="/settings"
-            onClick={onClose}
-            className={({ isActive }) =>
-              `flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium transition ${
-                isActive
-                  ? "bg-indigo-600 text-white shadow-lg shadow-indigo-900/40"
-                  : "text-slate-300/80 hover:bg-white/10 hover:text-white"
-              }`
-            }
-          >
-            <Settings size={19} />
-            Settings
-          </NavLink>
-
+        <nav className="flex-1 overflow-y-auto p-3 space-y-5" aria-label="Primary">
+          {GROUPS.map((group) => (
+            <div key={group.label} className="space-y-1">
+              <p className="px-3 text-xs font-medium text-slate-400">
+                {group.label}
+              </p>
+              {group.items.map(({ name, path, icon: Icon }) => (
+                <NavLink
+                  key={path}
+                  to={path}
+                  onClick={onClose}
+                  className={({ isActive }) =>
+                    `flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium transition-colors duration-150 ${
+                      isActive
+                        ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
+                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-transparent"
+                    }`
+                  }
+                >
+                  <Icon size={18} weight="regular" />
+                  <span>{name}</span>
+                </NavLink>
+              ))}
+            </div>
+          ))}
         </nav>
 
-        <div className="p-3 border-t border-white/10 space-y-2">
-
+        <div className="p-3 border-t border-slate-200 space-y-2">
           <button
             onClick={handleLogout}
-            className="w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm text-slate-300/80 hover:bg-white/10 hover:text-white transition"
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
           >
-            <LogOut size={19} />
+            <SignOut size={18} />
             Logout
           </button>
-
-          <div className="flex items-center justify-center gap-2 px-2 pb-1 text-[11px] text-indigo-200/60">
-            <Link to="/privacy" onClick={onClose} className="hover:text-white transition-colors">Privacy</Link>
+          <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400">
+            <Link to="/privacy" onClick={onClose} className="hover:text-indigo-700">Privacy</Link>
             <span>·</span>
-            <Link to="/terms" onClick={onClose} className="hover:text-white transition-colors">Terms</Link>
-            <span>·</span>
-            <a href="mailto:support@autoapplyjob.app" className="hover:text-white transition-colors">Contact</a>
+            <Link to="/terms" onClick={onClose} className="hover:text-indigo-700">Terms</Link>
           </div>
-
         </div>
-
       </aside>
+
+      {/* Mobile thumb-zone bottom bar */}
+      <nav
+        className="lg:hidden fixed inset-x-0 bottom-0 h-16 bg-white/95 backdrop-blur border-t border-slate-200 grid grid-cols-5 z-30 pb-[env(safe-area-inset-bottom)]"
+        aria-label="Mobile navigation"
+      >
+        {MOBILE_TABS.map(({ name, path, icon: Icon }) => (
+          <NavLink
+            key={path}
+            to={path}
+            className={({ isActive }) =>
+              `flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium min-h-[44px] ${
+                isActive ? "text-indigo-600" : "text-slate-500"
+              }`
+            }
+          >
+            {({ isActive }) => (
+              <>
+                <Icon size={20} weight={isActive ? "bold" : "regular"} />
+                <span>{name}</span>
+              </>
+            )}
+          </NavLink>
+        ))}
+        <button
+          onClick={onOpenMenu}
+          aria-label="Open full navigation"
+          className="flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-slate-500 min-h-[44px]"
+        >
+          <List size={20} />
+          <span>More</span>
+        </button>
+      </nav>
     </>
   );
 }

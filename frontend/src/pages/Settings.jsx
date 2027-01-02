@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { FloppyDisk, Bell, Shield, EnvelopeSimple, CircleNotch, ShieldCheck } from "@phosphor-icons/react";
 import { getMyProfile, updateMyProfile } from "../services/userService";
+import { hubApi } from "../services/hubApi";
 
 const tabs = ["Account", "Notifications", "Privacy"];
 
@@ -132,7 +133,35 @@ export default function Settings() {
                 />
               </div>
             </div>
-            
+
+            <div className="mt-8 pt-6 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-slate-900">Your Data</p>
+                <p className="text-xs text-slate-500">Export applications to CSV or clear saved apps, drafts, pins, and resume.</p>
+              </div>
+              <div className="flex gap-2 shrink-0">
+                <a
+                  href={hubApi.exportCsvUrl()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50"
+                >
+                  Export CSV
+                </a>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!window.confirm("Delete all your applications, outreach drafts, pinned projects, saved/hidden jobs, and resume?")) return;
+                    await hubApi.deleteAccountData();
+                    alert("Your workspace data has been cleared.");
+                  }}
+                  className="px-4 py-2 rounded-lg border border-red-200 bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100"
+                >
+                  Delete My Data
+                </button>
+              </div>
+            </div>
+
             <div className="flex justify-end mt-8">
               <button
                 onClick={handleSaveProfile}
@@ -202,6 +231,35 @@ export default function Settings() {
                 />
               </div>
             </div>
+
+            <div className="mt-8 pt-6 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-slate-900">Your Data</p>
+                <p className="text-xs text-slate-500">Export applications to CSV or clear saved apps, drafts, pins, and resume.</p>
+              </div>
+              <div className="flex gap-2 shrink-0">
+                <a
+                  href={hubApi.exportCsvUrl()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50"
+                >
+                  Export CSV
+                </a>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!window.confirm("Delete all your applications, outreach drafts, pinned projects, saved/hidden jobs, and resume?")) return;
+                    await hubApi.deleteAccountData();
+                    alert("Your workspace data has been cleared.");
+                  }}
+                  className="px-4 py-2 rounded-lg border border-red-200 bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100"
+                >
+                  Delete My Data
+                </button>
+              </div>
+            </div>
+
             <div className="flex justify-end mt-8">
               <button 
                 onClick={handleSaveProfile} 
@@ -257,6 +315,34 @@ export default function Settings() {
               </label>
             </div>
             
+            <div className="mt-8 pt-6 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-slate-900">Your Data</p>
+                <p className="text-xs text-slate-500">Export applications to CSV or clear saved apps, drafts, pins, and resume.</p>
+              </div>
+              <div className="flex gap-2 shrink-0">
+                <a
+                  href={hubApi.exportCsvUrl()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50"
+                >
+                  Export CSV
+                </a>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!window.confirm("Delete all your applications, outreach drafts, pinned projects, saved/hidden jobs, and resume?")) return;
+                    await hubApi.deleteAccountData();
+                    alert("Your workspace data has been cleared.");
+                  }}
+                  className="px-4 py-2 rounded-lg border border-red-200 bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100"
+                >
+                  Delete My Data
+                </button>
+              </div>
+            </div>
+
             <div className="flex justify-end mt-8">
               <button 
                 onClick={handleSaveProfile} 

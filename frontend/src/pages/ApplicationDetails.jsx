@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
 import { useParams } from "react-router-dom";
-import { CheckCircle, Clock, BuildingOffice, SpinnerGap, FloppyDisk, ChatCircleText } from "@phosphor-icons/react";
+import { CheckCircle, Clock, BuildingOffice, SpinnerGap, FloppyDisk, ChatCircleText, PaperPlaneTilt } from "@phosphor-icons/react";
 import { getApplicationById, recordApplicationOutcome, generateInterviewPrep } from "../services/applicationService";
+import OutreachDrawer from "../components/OutreachDrawer";
 
 const STATUS_STEPS = ["applied", "in review", "interviewing", "offer", "rejected", "no response"];
 
@@ -18,6 +19,7 @@ export default function ApplicationDetails() {
   const [prepQuestions, setPrepQuestions] = useState([]);
   const [generatingPrep, setGeneratingPrep] = useState(false);
   const [banner, setBanner] = useState(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   useEffect(() => {
     getApplicationById(id)
@@ -209,13 +211,21 @@ export default function ApplicationDetails() {
                     </p>
                   </div>
                 </div>
-                <button 
-                  onClick={handleGeneratePrep}
-                  disabled={generatingPrep}
-                  className="bg-white text-indigo-900 px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-indigo-50 active:scale-[0.98] disabled:opacity-70 flex items-center gap-2 transition-all w-full sm:w-auto justify-center"
-                >
-                  {generatingPrep ? <SpinnerGap className="animate-spin text-indigo-600" size={16}/> : "Generate"}
-                </button>
+                <div className="flex gap-2 w-full sm:w-auto">
+                  <button
+                    onClick={() => setDrawerOpen(true)}
+                    className="bg-indigo-800 text-white border border-indigo-600 px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-indigo-700 flex items-center gap-2 justify-center"
+                  >
+                    <PaperPlaneTilt size={15} /> Follow-up Mail
+                  </button>
+                  <button 
+                    onClick={handleGeneratePrep}
+                    disabled={generatingPrep}
+                    className="bg-white text-indigo-900 px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-indigo-50 active:scale-[0.98] disabled:opacity-70 flex items-center gap-2 transition-all justify-center"
+                  >
+                    {generatingPrep ? <SpinnerGap className="animate-spin text-indigo-600" size={16}/> : "Generate"}
+                  </button>
+                </div>
               </div>
               
               {prepQuestions.length > 0 && (
@@ -234,6 +244,15 @@ export default function ApplicationDetails() {
           )}
         </div>
       </div>
+      <OutreachDrawer
+        target={drawerOpen ? {
+          jobId: app.job?._id || app.job,
+          companyName: app.job?.company || "Hiring Team",
+          role: app.job?.title || "Software Developer",
+          techStack: (app.job?.skills || []).join(", "),
+        } : null}
+        onClose={() => setDrawerOpen(false)}
+      />
     </div>
   );
 }

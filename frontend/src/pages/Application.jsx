@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { getMyApplications } from "../services/applicationService";
 import { BuildingOffice } from "@phosphor-icons/react";
 
@@ -25,6 +25,8 @@ function ApplicationSkeleton() {
 }
 
 export default function Applications() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const statusFilter = searchParams.get("status") || "";
   const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -36,8 +38,12 @@ export default function Applications() {
       .finally(() => setLoading(false));
   }, []);
 
+  const visibleApps = statusFilter
+    ? applications.filter((a) => a.status === statusFilter)
+    : applications;
+
   const grouped = STATUS_ORDER.reduce((acc, status) => {
-    acc[status] = applications.filter((a) => a.status === status);
+    acc[status] = visibleApps.filter((a) => a.status === status);
     return acc;
   }, {});
 
@@ -49,8 +55,24 @@ export default function Applications() {
         <div>
           <h1 className="text-2xl md:text-3xl font-bold text-slate-900 tracking-tight">Applications</h1>
           <p className="text-slate-500 mt-1 text-sm">
-            Track your entire job application pipeline.
+            {statusFilter ? `Filtered by status: ${statusFilter}.` : "Track your entire job application pipeline."}
           </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {statusFilter && (
+            <button
+              onClick={() => setSearchParams({})}
+              className="px-3 py-1.5 rounded-xl text-xs font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+            >
+              Show all
+            </button>
+          )}
+          <Link
+            to="/auto-apply"
+            className="px-3 py-1.5 rounded-xl text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100"
+          >
+            Needs Manual Action
+          </Link>
         </div>
       </section>
 
@@ -114,12 +136,20 @@ export default function Applications() {
                       <h3 className="font-semibold text-sm text-slate-800 group-hover:text-indigo-700 transition-colors truncate">
                         {app.job?.title || "Job Removed"}
                       </h3>
-                      <div className="flex items-center justify-between mt-3">
-                        {app.matchScore != null ? (
-                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded border border-green-200 bg-green-50 text-green-700" style={{ fontFamily: "var(--font-mono)" }}>
-                            {app.matchScore}% match
-                          </span>
-                        ) : <span />}
+                      <div className="flex items-center justify-between gap-2 mt-3">
+                        <div className="flex items-center gap-1.5">
+                          {app.matchScore != null && (
+                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded border border-green-200 bg-green-50 text-green-700" style={{ fontFamily: "var(--font-mono)" }}>
+                              {app.matchScore}% match
+                            </span>
+                          )}
+                          {["applied", "in review"].includes(app.status) &&
+                            Date.now() - new Date(app.appliedAt).getTime() >= 10 * 86400000 && (
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border border-amber-200 bg-amber-50 text-amber-800">
+                                Follow-up due
+                              </span>
+                            )}
+                        </div>
                         <span className="text-xs text-slate-400">
                           {new Date(app.appliedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
                         </span>

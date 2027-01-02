@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { MagnifyingGlass, MapPin, FadersHorizontal, Plus, X, Spinner } from "@phosphor-icons/react";
 import JobCard from "../components/JobCard";
 import { getJobs, createJob } from "../services/jobService";
+import { hubApi } from "../services/hubApi";
 
 /* ── Skeleton for a single job card ──────────────────────────────────────── */
 function JobCardSkeleton() {
@@ -145,6 +146,8 @@ export default function Jobs() {
   const [search, setSearch] = useState("");
   const [location, setLocation] = useState("");
   const [sourceFilter, setSourceFilter] = useState("all");
+  const [strictFit, setStrictFit] = useState(false);
+  const [savedOnly, setSavedOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -167,11 +170,11 @@ export default function Jobs() {
       .finally(() => setLoading(false));
   }, []);
 
-  const handleSearch = async () => {
+  const handleSearch = async (nextStrict = strictFit, nextSaved = savedOnly) => {
     setLoading(true);
     setError("");
     try {
-      const data = await getJobs({ q: search.trim(), location: location.trim() });
+      const data = await getJobs({ q: search.trim(), location: location.trim(), strict: nextStrict, saved: nextSaved });
       setJobs(data);
       setFiltered(applySourceFilter(data, sourceFilter));
     } catch (err) {
@@ -179,6 +182,22 @@ export default function Jobs() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSaveJob = async (id) => {
+    const res = await hubApi.saveJob(id);
+    setJobs((prev) => prev.map((j) => (j._id === id ? { ...j, isSaved: res.saved } : j)));
+    setFiltered((prev) =>
+      savedOnly && !res.saved
+        ? prev.filter((j) => j._id !== id)
+        : prev.map((j) => (j._id === id ? { ...j, isSaved: res.saved } : j))
+    );
+  };
+
+  const handleHideJob = async (id) => {
+    await hubApi.hideJob(id);
+    setJobs((prev) => prev.filter((j) => j._id !== id));
+    setFiltered((prev) => prev.filter((j) => j._id !== id));
   };
 
   const handleSourceChange = (src) => {
@@ -253,6 +272,7 @@ export default function Jobs() {
           className="border border-slate-200 rounded-xl px-3 py-3 text-sm text-slate-700 bg-transparent outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
         >
           <option value="all">All Sources</option>
+          <option value="surat-it-db">Surat IT DB</option>
           <option value="active-jobs-db">Active Jobs DB</option>
           <option value="greenhouse">Greenhouse</option>
           <option value="lever">Lever</option>
@@ -260,9 +280,43 @@ export default function Jobs() {
           <option value="linkedin">LinkedIn</option>
         </select>
 
+        {/* Strict eligibility filter */}
+        <button
+          type="button"
+          onClick={() => {
+            const next = !strictFit;
+            setStrictFit(next);
+            handleSearch(next, savedOnly);
+          }}
+          className={`px-3.5 py-3 rounded-xl text-xs font-semibold border whitespace-nowrap transition-colors ${
+            strictFit
+              ? "bg-green-50 text-green-700 border-green-200"
+              : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+          }`}
+          title="Hide senior titles, off-target roles, blocked companies, and foreign region locks"
+        >
+          Strict Fit
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            const next = !savedOnly;
+            setSavedOnly(next);
+            handleSearch(strictFit, next);
+          }}
+          className={`px-3.5 py-3 rounded-xl text-xs font-semibold border whitespace-nowrap transition-colors ${
+            savedOnly
+              ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+              : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+          }`}
+        >
+          Saved
+        </button>
+
         {/* Search button */}
         <button
-          onClick={handleSearch}
+          onClick={() => handleSearch()}
           className="
             bg-indigo-600 text-white px-5 py-3 rounded-xl
             flex items-center justify-center gap-2 text-sm font-medium
@@ -289,7 +343,9 @@ export default function Jobs() {
           ? Array.from({ length: 6 }).map((_, i) => <JobCardSkeleton key={i} />)
           : filtered.length === 0
             ? <EmptyState isFiltered={isFiltered} />
-            : filtered.map((job) => <JobCard key={job._id} job={job} />)
+            : filtered.map((job) => (
+                <JobCard key={job._id} job={job} onSave={handleSaveJob} onHide={handleHideJob} />
+              ))
         }
       </div>
 

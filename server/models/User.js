@@ -56,7 +56,17 @@ const userSchema = new mongoose.Schema({
       encryptedCookies: { type: String, default: '' },
       updatedAt: { type: Date }
     }
-  }
+  },
+  savedJobs:         [{ type: mongoose.Schema.Types.ObjectId, ref: 'Job' }],
+  hiddenJobs:        [{ type: mongoose.Schema.Types.ObjectId, ref: 'Job' }],
+  blockedCompanies:  [{ type: String }],
+  followedCompanies: [{ type: String }],
+  answerMemory: [{
+    question:  { type: String, required: true },
+    answer:    { type: String, default: '' },
+    rule:      { type: String, enum: ['auto_fill', 'always_ask'], default: 'auto_fill' },
+    updatedAt: { type: Date, default: Date.now },
+  }],
 });
 
 module.exports = mongoose.model('User', userSchema);

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
-import { CircleNotch, FileText, UploadSimple, Plus } from "@phosphor-icons/react";
+import { CircleNotch, FileText, UploadSimple, Plus, Trash, ShieldCheck } from "@phosphor-icons/react";
 import { getDocuments, uploadDocument } from "../services/documentService";
+import { hubApi } from "../services/hubApi";
 
 export default function Vault() {
   const [documents, setDocuments] = useState([]);
@@ -10,13 +11,42 @@ export default function Vault() {
   const [newDocName, setNewDocName] = useState("");
   const [newDocType, setNewDocType] = useState("transcript");
   const [feedback, setFeedback] = useState(null);
+  const [qaItems, setQaItems] = useState([]);
+  const [qaQ, setQaQ] = useState("");
+  const [qaA, setQaA] = useState("");
+  const [qaRule, setQaRule] = useState("auto_fill");
 
   useEffect(() => {
-    getDocuments()
-      .then((docs) => setDocuments(docs))
-      .catch((err) => setFeedback({ type: "error", text: err.message || "Failed to load documents." }))
+    Promise.allSettled([getDocuments(), hubApi.vaultQa()])
+      .then(([docsRes, qaRes]) => {
+        if (docsRes.status === "fulfilled") setDocuments(docsRes.value);
+        else setFeedback({ type: "error", text: docsRes.reason?.message || "Failed to load documents." });
+        if (qaRes.status === "fulfilled") setQaItems(qaRes.value?.items || []);
+      })
       .finally(() => setLoading(false));
   }, []);
+
+  const handleAddQa = async (e) => {
+    e.preventDefault();
+    if (!qaQ.trim()) return;
+    try {
+      const res = await hubApi.saveVaultQa({ question: qaQ.trim(), answer: qaA.trim(), rule: qaRule });
+      setQaItems(res.items || []);
+      setQaQ("");
+      setQaA("");
+    } catch (err) {
+      setFeedback({ type: "error", text: err.message });
+    }
+  };
+
+  const handleDeleteQa = async (id) => {
+    try {
+      await hubApi.deleteVaultQa(id);
+      setQaItems((prev) => prev.filter((item) => item._id !== id));
+    } catch (err) {
+      setFeedback({ type: "error", text: err.message });
+    }
+  };
 
   const handleUploadDocument = async (e) => {
     e.preventDefault();
@@ -165,6 +195,76 @@ export default function Vault() {
             )}
           </div>
         </div>
+      </div>
+
+      {/* Deterministic Application Q&A Bank */}
+      <div className="bg-white border border-slate-200/60 shadow-[0_1px_3px_rgba(15,23,42,0.06)] rounded-2xl p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="font-bold text-slate-900 flex items-center gap-2">
+              <ShieldCheck size={20} className="text-indigo-600" weight="fill" />
+              Application Q&amp;A Rules
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Separate deterministic answers (work auth, CTC, notice period) into Auto-fill vs Always ask me.
+            </p>
+          </div>
+        </div>
+        <form onSubmit={handleAddQa} className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+          <input
+            value={qaQ}
+            onChange={(e) => setQaQ(e.target.value)}
+            placeholder="Question (e.g. Notice period, Work authorization)"
+            className="md:col-span-4 rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 outline-none"
+          />
+          <input
+            value={qaA}
+            onChange={(e) => setQaA(e.target.value)}
+            placeholder="Verified answer (optional if Always ask)"
+            className="md:col-span-4 rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 outline-none"
+          />
+          <select
+            value={qaRule}
+            onChange={(e) => setQaRule(e.target.value)}
+            className="md:col-span-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700"
+          >
+            <option value="auto_fill">Auto-fill</option>
+            <option value="always_ask">Always ask</option>
+          </select>
+          <button
+            type="submit"
+            className="md:col-span-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold py-2 hover:bg-indigo-700"
+          >
+            Save Rule
+          </button>
+        </form>
+        {qaItems.length === 0 ? (
+          <p className="text-xs text-slate-500 py-4 text-center">No Q&amp;A rules yet.</p>
+        ) : (
+          <div className="divide-y divide-slate-100">
+            {qaItems.map((item) => (
+              <div key={item._id} className="py-3 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-slate-900 truncate">{item.question}</p>
+                  <p className="text-xs text-slate-500 truncate">{item.answer || "Pause & ask before filling"}</p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full border ${item.rule === "always_ask" ? "bg-amber-50 text-amber-700 border-amber-200" : "bg-green-50 text-green-700 border-green-200"}`}>
+                    {item.rule === "always_ask" ? "Always ask" : "Auto-fill"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteQa(item._id)}
+                    aria-label="Delete rule"
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"
+                  >
+                    <Trash size={15} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

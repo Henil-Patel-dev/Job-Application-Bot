@@ -25,11 +25,14 @@ const Settings = lazy(() => import("./pages/Settings"));
 const OAuthCallback = lazy(() => import("./pages/OAuthCallback"));
 const Vault = lazy(() => import("./pages/Vault"));
 const Connections = lazy(() => import("./pages/Connections"));
+const Companies = lazy(() => import("./pages/hub/Companies"));
+const Projects = lazy(() => import("./pages/hub/Projects"));
 
 function PageLoader() {
   return (
-    <div className="min-h-[60vh] flex items-center justify-center">
-      <div className="w-7 h-7 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+    <div className="min-h-[60vh] space-y-4 max-w-6xl mx-auto">
+      <div className="h-24 bg-slate-200/70 rounded-2xl animate-pulse" />
+      <div className="h-64 bg-slate-200/70 rounded-2xl animate-pulse" />
     </div>
   );
 }
@@ -38,28 +41,30 @@ function AppLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-[#f5f9ff]">
-      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+    <div className="min-h-screen bg-[#f8fafc] text-slate-900">
+      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} onOpenMenu={() => setSidebarOpen(true)} />
 
-      <div className="lg:ml-64">
+      <div className="lg:ml-60 pb-20 lg:pb-0">
         <Navbar onMenuClick={() => setSidebarOpen(true)} />
 
         <main className="p-4 md:p-7 lg:p-8">
           <Suspense fallback={<PageLoader />}>
             <Routes>
               <Route path="/dashboard" element={<Dashboard />} />
-              <Route path="/preferences" element={<Preferences />} />
-              <Route path="/resume" element={<Resume />} />
-              <Route path="/vault" element={<Vault />} />
               <Route path="/jobs" element={<Jobs />} />
               <Route path="/jobs/:id" element={<JobDetails />} />
               <Route path="/applications" element={<Applications />} />
               <Route path="/applications/:id" element={<ApplicationDetails />} />
-              <Route path="/cover-letter" element={<CoverLetter />} />
               <Route path="/auto-apply" element={<AutoApply />} />
+              <Route path="/companies" element={<Companies />} />
+              <Route path="/projects" element={<Projects />} />
+              <Route path="/cover-letter" element={<CoverLetter />} />
+              <Route path="/resume" element={<Resume />} />
+              <Route path="/vault" element={<Vault />} />
+              <Route path="/preferences" element={<Preferences />} />
+              <Route path="/connections" element={<Connections />} />
               <Route path="/profile" element={<Profile />} />
               <Route path="/settings" element={<Settings />} />
-              <Route path="/connections" element={<Connections />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>
